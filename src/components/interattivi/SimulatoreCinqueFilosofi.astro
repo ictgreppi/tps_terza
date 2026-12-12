@@ -1,0 +1,615 @@
+---
+const id = 'sim-filosofi-' + Math.random().toString(36).slice(2, 8);
+---
+<div class="widget-lim not-content no-print" id={id}>
+  <div class="widget-header">
+    <h4 class="widget-title">Lavagna Interattiva: I Cinque Filosofi a Cena</h4>
+    <span class="widget-badge">Deadlock &amp; Mutua Esclusione</span>
+  </div>
+
+  <div class="fil-modes" role="group" aria-label="Scegli protocollo di sincronizzazione">
+    <button type="button" class="widget-btn active" data-mode="naive">1. Ingenuo (Rischio Deadlock)</button>
+    <button type="button" class="widget-btn" data-mode="waiter">2. Cameriere (Semaforo N−1 = 4)</button>
+    <button type="button" class="widget-btn" data-mode="asymmetric">3. Asimmetrico (Ordine Risorse)</button>
+  </div>
+
+  <div class="fil-actions">
+    <button type="button" class="widget-btn primary" data-action="simultaneous">⚡ Testa richiesta simultanea</button>
+    <button type="button" class="widget-btn" data-action="step">▶ Passo casuale</button>
+    <button type="button" class="widget-btn" data-action="reset">↺ Reset tavolo</button>
+  </div>
+
+  <div class="fil-banner" data-role="banner">
+    Clicca un filosofo (<code>F0</code>–<code>F4</code>) per farlo avanzare di uno stato, oppure premi <strong>Testa richiesta simultanea</strong> per verificare se si verifica un Deadlock.
+  </div>
+
+  <div class="fil-layout">
+    <div class="fil-stage">
+      <svg viewBox="0 0 420 370" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Tavolo rotondo dei cinque filosofi e cinque forchette">
+        <!-- Tavolo -->
+        <circle cx="210" cy="185" r="96" fill="var(--diag-surface)" stroke="var(--diag-border)" stroke-width="2.5" />
+        <circle cx="210" cy="185" r="34" fill="var(--diag-surface-2)" stroke="var(--diag-border)" stroke-width="1.5" />
+        <text x="210" y="182" text-anchor="middle" fill="var(--diag-accent)" font-size="11" font-weight="700" data-role="center-title">TAVOLO</text>
+        <text x="210" y="198" text-anchor="middle" fill="var(--diag-muted)" font-size="9.5" data-role="center-sub">5 forchette</text>
+
+        <!-- Linee di possesso forchette (disegnate via JS) -->
+        <g data-role="links"></g>
+
+        <!-- 5 Forchette B0..B4 -->
+        <g data-role="forks"></g>
+
+        <!-- 5 Filosofi F0..F4 -->
+        <g data-role="philosophers"></g>
+      </svg>
+    </div>
+
+    <div class="fil-panel">
+      <div class="fil-subhead">Controllo manuale filosofi</div>
+      <div class="fil-buttons" data-role="phil-buttons"></div>
+
+      <div class="fil-legend">
+        <span><i class="dot dot-think"></i> Pensa</span>
+        <span><i class="dot dot-wait"></i> Attende / 1 forchetta</span>
+        <span><i class="dot dot-eat"></i> Mangia (2 forchette)</span>
+        <span><i class="dot dot-dead"></i> Deadlock</span>
+      </div>
+
+      <div class="fil-subhead">Registro eventi</div>
+      <ul class="fil-log" data-role="log"></ul>
+    </div>
+  </div>
+</div>
+
+<style>
+  .fil-modes,
+  .fil-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-bottom: 0.75rem;
+  }
+
+  .fil-banner {
+    padding: 0.7rem 0.95rem;
+    border-radius: 9px;
+    background: var(--diag-surface);
+    border: 1px solid var(--diag-border);
+    font-size: 0.92rem;
+    margin-bottom: 1rem;
+  }
+
+  .fil-banner.is-deadlock {
+    background: var(--diag-rose-soft);
+    border-color: var(--diag-rose);
+    color: var(--diag-text);
+  }
+
+  .fil-banner.is-ok {
+    background: var(--diag-green-soft);
+    border-color: var(--diag-green);
+  }
+
+  .fil-layout {
+    display: grid;
+    grid-template-columns: minmax(260px, 1.05fr) minmax(250px, 1fr);
+    gap: 1rem;
+    align-items: start;
+  }
+
+  @media (max-width: 720px) {
+    .fil-layout {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .fil-stage {
+    background: var(--diag-bg);
+    border: 1px solid var(--diag-border);
+    border-radius: 12px;
+    padding: 0.5rem;
+  }
+
+  .fil-stage svg {
+    display: block;
+    width: 100%;
+    height: auto;
+    max-height: 360px;
+    margin: 0 auto;
+  }
+
+  .fil-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 0.65rem;
+  }
+
+  .fil-subhead {
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--diag-muted);
+  }
+
+  .fil-buttons {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.45rem;
+  }
+
+  .fil-buttons :global(.phil-row-btn) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    width: 100%;
+    min-height: 40px;
+    padding: 0.45rem 0.75rem;
+    border-radius: 8px;
+    border: 1px solid var(--diag-border);
+    background: var(--diag-surface);
+    color: var(--diag-text);
+    cursor: pointer;
+    font-size: 0.86rem;
+    font-weight: 600;
+    text-align: left;
+    transition: border-color 0.15s ease, background 0.15s ease;
+  }
+
+  .fil-buttons :global(.phil-row-btn:hover) {
+    border-color: var(--diag-accent);
+    background: var(--diag-surface-2);
+  }
+
+  .fil-buttons :global(.phil-tag) {
+    font-size: 0.76rem;
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+    border: 1px solid var(--diag-border);
+    background: var(--diag-bg);
+    color: var(--diag-muted);
+    white-space: nowrap;
+  }
+
+  .fil-buttons :global(.phil-row-btn.st-eating .phil-tag) {
+    background: var(--diag-green-soft);
+    border-color: var(--diag-green);
+    color: var(--diag-green);
+  }
+
+  .fil-buttons :global(.phil-row-btn.st-wait .phil-tag) {
+    background: var(--diag-amber-soft);
+    border-color: var(--diag-amber);
+    color: var(--diag-amber);
+  }
+
+  .fil-buttons :global(.phil-row-btn.st-dead .phil-tag) {
+    background: var(--diag-rose-soft);
+    border-color: var(--diag-rose);
+    color: var(--diag-rose);
+  }
+
+  .fil-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.55rem 0.9rem;
+    font-size: 0.8rem;
+    color: var(--diag-muted);
+    padding: 0.45rem 0.6rem;
+    border-radius: 8px;
+    background: var(--diag-surface);
+    border: 1px solid var(--diag-border);
+  }
+
+  .dot {
+    display: inline-block;
+    width: 10px;
+    height: 10px;
+    border-radius: 999px;
+    margin-right: 0.3rem;
+    vertical-align: -1px;
+  }
+  .dot-think { background: var(--diag-muted); }
+  .dot-wait { background: var(--diag-amber); }
+  .dot-eat { background: var(--diag-green); }
+  .dot-dead { background: var(--diag-rose); }
+
+  .fil-log {
+    margin: 0;
+    padding: 0.55rem 0.75rem;
+    list-style: none;
+    border-radius: 8px;
+    background: var(--diag-surface);
+    border: 1px solid var(--diag-border);
+    font-family: var(--sl-font-mono, monospace);
+    font-size: 0.78rem;
+    line-height: 1.45;
+    max-height: 138px;
+    overflow-y: auto;
+    color: var(--diag-text);
+  }
+
+  .fil-log :global(li + li) {
+    margin-top: 0.3rem;
+    padding-top: 0.3rem;
+    border-top: 1px solid var(--diag-border);
+  }
+</style>
+
+<script is:inline define:vars={{ id }}>
+  (() => {
+    const root = document.getElementById(id);
+    if (!root) return;
+
+    const SVG_NS = 'http://www.w3.org/2000/svg';
+    const CX = 210;
+    const CY = 185;
+    const R_PHIL = 142;
+    const R_FORK = 74;
+    const N = 5;
+
+    const linksG = root.querySelector('[data-role="links"]');
+    const forksG = root.querySelector('[data-role="forks"]');
+    const philsG = root.querySelector('[data-role="philosophers"]');
+    const buttonsWrap = root.querySelector('[data-role="phil-buttons"]');
+    const banner = root.querySelector('[data-role="banner"]');
+    const logUl = root.querySelector('[data-role="log"]');
+    const centerTitle = root.querySelector('[data-role="center-title"]');
+    const centerSub = root.querySelector('[data-role="center-sub"]');
+
+    let mode = 'naive'; // 'naive' | 'waiter' | 'asymmetric'
+    // Stato filosofo: 'THINKING' | 'WAITING_WAITER' | 'HOLDING_1' | 'EATING'
+    let states = Array(N).fill('THINKING');
+    let forks = Array(N).fill(-1); // -1 = libera, altrimenti indice filosofo 0..4
+    let heldFirst = Array(N).fill(-1);
+    let seated = Array(N).fill(false); // usato in modalità waiter
+    let logs = [];
+
+    function philPos(i) {
+      const a = ((-90 + i * 72) * Math.PI) / 180;
+      return { x: CX + R_PHIL * Math.cos(a), y: CY + R_PHIL * Math.sin(a) };
+    }
+
+    // Forchetta i sta tra F(i-1) e Fi -> forchetta sinistra=i, destra=(i+1)%5
+    function forkPos(i) {
+      const a = ((-126 + i * 72) * Math.PI) / 180;
+      return { x: CX + R_FORK * Math.cos(a), y: CY + R_FORK * Math.sin(a) };
+    }
+
+    function desiredOrder(i) {
+      const left = i;
+      const right = (i + 1) % N;
+      if (mode === 'asymmetric' && i === N - 1) {
+        return [right, left]; // F4 inverte l'ordine: prima B0, poi B4
+      }
+      return [left, right];
+    }
+
+    function addLog(msg) {
+      logs.unshift(msg);
+      if (logs.length > 8) logs.pop();
+    }
+
+    function isDeadlocked() {
+      return states.every((s) => s === 'HOLDING_1');
+    }
+
+    function seatedCount() {
+      return seated.filter(Boolean).length;
+    }
+
+    function releaseAll(i) {
+      for (let f = 0; f < N; f++) {
+        if (forks[f] === i) forks[f] = -1;
+      }
+      heldFirst[i] = -1;
+      seated[i] = false;
+      states[i] = 'THINKING';
+    }
+
+    function advancePhilosopher(i) {
+      const [first, second] = desiredOrder(i);
+
+      if (states[i] === 'EATING') {
+        releaseAll(i);
+        addLog(`F${i} posa B${first} e B${second} → torna a PENSARE.`);
+        return;
+      }
+
+      if (states[i] === 'THINKING' || states[i] === 'WAITING_WAITER') {
+        if (mode === 'waiter' && !seated[i]) {
+          if (seatedCount() >= N - 1) {
+            states[i] = 'WAITING_WAITER';
+            addLog(`Cameriere ferma F${i}: già 4 filosofi a tavola (semaforo = 0).`);
+            return;
+          }
+          seated[i] = true;
+        }
+        if (forks[first] === -1) {
+          forks[first] = i;
+          heldFirst[i] = first;
+          states[i] = 'HOLDING_1';
+          addLog(`F${i} prende 1ª forchetta B${first}. Ora cerca B${second}.`);
+        } else {
+          states[i] = 'WAITING_WAITER';
+          addLog(`F${i} vuole B${first}, ma è occupata da F${forks[first]} → attende.`);
+        }
+        return;
+      }
+
+      if (states[i] === 'HOLDING_1') {
+        if (forks[second] === -1) {
+          forks[second] = i;
+          states[i] = 'EATING';
+          addLog(`F${i} prende anche B${second} → MANGIA!`);
+        } else {
+          addLog(`F${i} tiene B${first} ma B${second} è occupata da F${forks[second]} → bloccato!`);
+        }
+      }
+    }
+
+    function runSimultaneousTest() {
+      reset(false);
+      if (mode === 'naive') {
+        for (let i = 0; i < N; i++) advancePhilosopher(i);
+        addLog('⚠ Tutti e 5 hanno preso la forchetta sinistra: STALLO CIRCOLARE!');
+      } else if (mode === 'waiter') {
+        for (let i = 0; i < N; i++) advancePhilosopher(i);
+        // F3 ha la sua seconda forchetta B4 libera!
+        advancePhilosopher(3);
+        addLog('✓ Cameriere blocca F4: B4 resta libera e F3 può mangiare!');
+      } else if (mode === 'asymmetric') {
+        for (let i = 0; i < N; i++) advancePhilosopher(i);
+        // F4 ha chiesto B0 (presa da F0) lasciando B4 libera per F3!
+        advancePhilosopher(3);
+        addLog('✓ F4 inverte ordine e lascia B4 libera: F3 mangia, nessun Deadlock!');
+      }
+      render();
+    }
+
+    function runRandomStep() {
+      if (isDeadlocked()) {
+        addLog('⚠ Tavolo in Deadlock! Premi Reset o cambia protocollo.');
+        render();
+        return;
+      }
+      // Scegli un filosofo che possa compiere un'azione utile
+      const candidates = [];
+      for (let i = 0; i < N; i++) {
+        const [first, second] = desiredOrder(i);
+        if (states[i] === 'EATING') candidates.push(i);
+        else if (states[i] === 'HOLDING_1' && forks[second] === -1) candidates.push(i);
+        else if (states[i] !== 'HOLDING_1' && forks[first] === -1) candidates.push(i);
+      }
+      const pick = candidates.length
+        ? candidates[Math.floor(Math.random() * candidates.length)]
+        : Math.floor(Math.random() * N);
+      advancePhilosopher(pick);
+      render();
+    }
+
+    function reset(doRender = true) {
+      states = Array(N).fill('THINKING');
+      forks = Array(N).fill(-1);
+      heldFirst = Array(N).fill(-1);
+      seated = Array(N).fill(false);
+      logs = ['Tavolo inizializzato: 5 filosofi pensano, 5 forchette libere.'];
+      if (doRender) render();
+    }
+
+    function el(tag, attrs = {}) {
+      const node = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, String(v));
+      return node;
+    }
+
+    function stateLabel(i) {
+      if (isDeadlocked()) return 'DEADLOCK';
+      if (states[i] === 'EATING') return 'Mangia';
+      if (states[i] === 'HOLDING_1') return `Tiene B${heldFirst[i]}`;
+      if (states[i] === 'WAITING_WAITER') return 'In attesa';
+      return 'Pensa';
+    }
+
+    function render() {
+      const dead = isDeadlocked();
+      linksG.innerHTML = '';
+      forksG.innerHTML = '';
+      philsG.innerHTML = '';
+      buttonsWrap.innerHTML = '';
+
+      if (centerTitle && centerSub) {
+        if (dead) {
+          centerTitle.textContent = 'DEADLOCK';
+          centerTitle.setAttribute('fill', 'var(--diag-rose)');
+          centerSub.textContent = 'Attesa circolare';
+        } else if (mode === 'waiter') {
+          centerTitle.textContent = `POSTI ${seatedCount()}/4`;
+          centerTitle.setAttribute('fill', 'var(--diag-accent)');
+          centerSub.textContent = 'Cameriere attivo';
+        } else if (mode === 'asymmetric') {
+          centerTitle.textContent = 'ASIMMETRICO';
+          centerTitle.setAttribute('fill', 'var(--diag-accent)');
+          centerSub.textContent = 'F4: B0 → B4';
+        } else {
+          centerTitle.textContent = 'TAVOLO';
+          centerTitle.setAttribute('fill', 'var(--diag-accent)');
+          centerSub.textContent = '5 forchette';
+        }
+      }
+
+      // Linee di possesso forchetta -> filosofo
+      for (let f = 0; f < N; f++) {
+        if (forks[f] !== -1) {
+          const fp = forkPos(f);
+          const pp = philPos(forks[f]);
+          const stroke = dead
+            ? 'var(--diag-rose)'
+            : states[forks[f]] === 'EATING'
+              ? 'var(--diag-green)'
+              : 'var(--diag-amber)';
+          linksG.appendChild(
+            el('line', {
+              x1: fp.x.toFixed(1),
+              y1: fp.y.toFixed(1),
+              x2: pp.x.toFixed(1),
+              y2: pp.y.toFixed(1),
+              stroke,
+              'stroke-width': 3,
+              'stroke-dasharray': states[forks[f]] === 'EATING' ? '' : '5 3',
+            })
+          );
+        }
+      }
+
+      // Disegna le 5 forchette
+      for (let f = 0; f < N; f++) {
+        const fp = forkPos(f);
+        const owner = forks[f];
+        const fill = owner === -1
+          ? 'var(--diag-bg)'
+          : dead
+            ? 'var(--diag-rose-soft)'
+            : states[owner] === 'EATING'
+              ? 'var(--diag-green-soft)'
+              : 'var(--diag-amber-soft)';
+        const stroke = owner === -1
+          ? 'var(--diag-border)'
+          : dead
+            ? 'var(--diag-rose)'
+            : states[owner] === 'EATING'
+              ? 'var(--diag-green)'
+              : 'var(--diag-amber)';
+
+        forksG.appendChild(
+          el('rect', {
+            x: (fp.x - 16).toFixed(1),
+            y: (fp.y - 12).toFixed(1),
+            width: 32,
+            height: 24,
+            rx: 6,
+            fill,
+            stroke,
+            'stroke-width': 1.8,
+          })
+        );
+        const t = el('text', {
+          x: fp.x.toFixed(1),
+          y: (fp.y + 4).toFixed(1),
+          'text-anchor': 'middle',
+          fill: owner === -1 ? 'var(--diag-muted)' : stroke,
+          'font-size': 10.5,
+          'font-weight': 700,
+        });
+        t.textContent = `B${f}`;
+        forksG.appendChild(t);
+      }
+
+      // Disegna i 5 filosofi (cliccabili anche sull'SVG)
+      for (let i = 0; i < N; i++) {
+        const pp = philPos(i);
+        const st = states[i];
+        let fill = 'var(--diag-surface)';
+        let stroke = 'var(--diag-border)';
+        let txtColor = 'var(--diag-text)';
+        if (dead) {
+          fill = 'var(--diag-rose-soft)';
+          stroke = 'var(--diag-rose)';
+          txtColor = 'var(--diag-rose)';
+        } else if (st === 'EATING') {
+          fill = 'var(--diag-green-soft)';
+          stroke = 'var(--diag-green)';
+          txtColor = 'var(--diag-green)';
+        } else if (st === 'HOLDING_1' || st === 'WAITING_WAITER') {
+          fill = 'var(--diag-amber-soft)';
+          stroke = 'var(--diag-amber)';
+          txtColor = 'var(--diag-amber)';
+        }
+
+        const g = el('g', { style: 'cursor:pointer;' });
+        g.addEventListener('click', () => {
+          advancePhilosopher(i);
+          render();
+        });
+        g.appendChild(
+          el('circle', {
+            cx: pp.x.toFixed(1),
+            cy: pp.y.toFixed(1),
+            r: 29,
+            fill,
+            stroke,
+            'stroke-width': 2.2,
+          })
+        );
+        const label = el('text', {
+          x: pp.x.toFixed(1),
+          y: (pp.y - 2).toFixed(1),
+          'text-anchor': 'middle',
+          fill: txtColor,
+          'font-size': 13,
+          'font-weight': 700,
+        });
+        label.textContent = `F${i}`;
+        g.appendChild(label);
+
+        const sub = el('text', {
+          x: pp.x.toFixed(1),
+          y: (pp.y + 13).toFixed(1),
+          'text-anchor': 'middle',
+          fill: 'var(--diag-muted)',
+          'font-size': 8.5,
+          'font-weight': 600,
+        });
+        sub.textContent = dead ? 'STALLO' : st === 'EATING' ? 'MANGIA' : st === 'HOLDING_1' ? `B${heldFirst[i]}` : st === 'WAITING_WAITER' ? 'ATTESA' : 'PENSA';
+        g.appendChild(sub);
+        philsG.appendChild(g);
+
+        // Pulsante nella colonna di controllo
+        const [first, second] = desiredOrder(i);
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'phil-row-btn ' + (dead ? 'st-dead' : st === 'EATING' ? 'st-eating' : st === 'THINKING' ? '' : 'st-wait');
+        btn.innerHTML = `<span><strong>F${i}</strong> <small style="opacity:0.75">(B${first} → B${second})</small></span><span class="phil-tag">${stateLabel(i)}</span>`;
+        btn.addEventListener('click', () => {
+          advancePhilosopher(i);
+          render();
+        });
+        buttonsWrap.appendChild(btn);
+      }
+
+      // Banner di stato
+      banner.classList.remove('is-deadlock', 'is-ok');
+      if (dead) {
+        banner.classList.add('is-deadlock');
+        banner.innerHTML = '<strong>DEADLOCK RILEVATO!</strong> Tutti e 5 i filosofi impugnano 1 forchetta e attendono all’infinito quella del vicino (<em>Attesa Circolare</em>). Nessuno mangerà mai senza cambiare protocollo.';
+      } else if (states.some((s) => s === 'EATING')) {
+        banner.classList.add('is-ok');
+        const eaters = states.map((s, idx) => (s === 'EATING' ? `F${idx}` : null)).filter(Boolean).join(', ');
+        banner.innerHTML = `<strong>Progresso garantito:</strong> ${eaters} sta mangiando in mutua esclusione sulle proprie due forchette. Cliccalo per posarle e tornare a pensare.`;
+      } else if (mode === 'waiter') {
+        banner.innerHTML = '<strong>Protocollo Cameriere:</strong> al massimo 4 filosofi possono richiedere forchette insieme (<code>semaforo = 4</code>). Con 5 forchette per 4 persone, almeno uno mangia sempre.';
+      } else if (mode === 'asymmetric') {
+        banner.innerHTML = '<strong>Protocollo Asimmetrico:</strong> <code>F0</code>–<code>F3</code> chiedono prima la sinistra, mentre <code>F4</code> inverte l’ordine (prima <code>B0</code>, poi <code>B4</code>), spezzando l’attesa circolare.';
+      } else {
+        banner.innerHTML = '<strong>Protocollo Ingenuo:</strong> ogni filosofo prende prima <code>B[i]</code> e poi <code>B[(i+1)%5]</code>. Premi <strong>Testa richiesta simultanea</strong> per osservare il Deadlock!';
+      }
+
+      // Registro eventi
+      logUl.innerHTML = logs.map((m) => `<li>${m}</li>`).join('');
+    }
+
+    root.querySelectorAll('[data-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        mode = btn.getAttribute('data-mode') || 'naive';
+        root.querySelectorAll('[data-mode]').forEach((b) => b.classList.toggle('active', b === btn));
+        reset(true);
+      });
+    });
+
+    root.querySelector('[data-action="simultaneous"]')?.addEventListener('click', runSimultaneousTest);
+    root.querySelector('[data-action="step"]')?.addEventListener('click', runRandomStep);
+    root.querySelector('[data-action="reset"]')?.addEventListener('click', () => reset(true));
+
+    reset(true);
+  })();
+</script>

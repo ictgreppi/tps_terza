@@ -1,11 +1,11 @@
 ---
-title: "3 Ripasso Generale (Moduli 3.1 - 3.6)"
-description: "Test di autovalutazione teorico a risposte aperte sui concetti chiave del Modulo 3 (Gestione dei Processi)."
+title: "3 Ripasso Generale (Moduli 3.1 - 3.7)"
+description: "Test di autovalutazione teorico a risposte aperte sui concetti chiave del Modulo 3 (Gestione dei Processi, Concorrenza, Mutua Esclusione e Cinque Filosofi)."
 ---
 
 ### Introduzione
 
-Avete completato l'Unità 3. Qui sotto trovate 26 domande teoriche a risposta aperta suddivise per sezione: provate a rispondere a voce alta o sul quaderno prima di aprire **"Mostra la risposta"**. Buono studio!
+Avete completato l'Unità 3. Qui sotto trovate 31 domande teoriche a risposta aperta suddivise per sezione: provate a rispondere a voce alta o sul quaderno prima di aprire **"Mostra la risposta"**. Buono studio!
 
 ---
 
@@ -139,7 +139,7 @@ Avete completato l'Unità 3. Qui sotto trovate 26 domande teoriche a risposta ap
 **18. Qual è il principale rischio della memoria condivisa tra thread rispetto all'isolamento dei processi?**
 <details>
   <summary><strong>Mostra la risposta</strong></summary>
-  <p>Un accesso non coordinato alle variabili condivise può corrompere i dati, e un errore grave di un singolo thread provoca il crash dell'<strong>intero processo</strong> (mentre processi separati sono isolati tra loro).</p>
+  <p>Un accesso non coordinato alle variabili condivise può corrompere i dati (<em>Race Condition</em>), e un errore grave di un singolo thread provoca il crash dell'<strong>intero processo</strong> (mentre processi separati sono isolati tra loro).</p>
 </details>
 <br/>
 
@@ -198,5 +198,42 @@ Avete completato l'Unità 3. Qui sotto trovate 26 domande teoriche a risposta ap
 <details>
   <summary><strong>Mostra la risposta</strong></summary>
   <p>Assegna a turno la CPU a ogni processo in coda per al massimo <code>q</code> millisecondi, rimettendo in fondo chi non ha terminato. Se <code>q</code> è <strong>troppo grande</strong> degenera in FCFS; se è <strong>troppo piccolo</strong> esplode l'overhead dovuto ai continui Context Switch.</p>
+</details>
+<br/>
+
+#### Sezione 5: Concorrenza, Mutua Esclusione, Deadlock e Cinque Filosofi (Modulo 3.7)
+
+**27. Che cos'è una *Race Condition* e come può verificarsi durante un aggiornamento di una variabile condivisa?**
+<details>
+  <summary><strong>Mostra la risposta</strong></summary>
+  <p>È un'anomalia in cui il risultato finale dipende dall'ordine imprevedibile di esecuzione di processi concorrenti. Poiché un'operazione come <code>saldo = saldo - 50</code> si scompone in <code>LOAD → SUB → STORE</code>, un <em>Context Switch</em> a metà consente a due processi di leggere lo stesso vecchio valore e sovrascriversi a vicenda (<em>Lost Update</em>).</p>
+</details>
+<br/>
+
+**28. Cosa sono la Sezione Critica e la Mutua Esclusione, e quali 3 requisiti deve soddisfare una soluzione corretta?**
+<details>
+  <summary><strong>Mostra la risposta</strong></summary>
+  <p>La <strong>Sezione Critica</strong> è il tratto di codice che accede a una risorsa condivisa; la <strong>Mutua Esclusione</strong> impone che al massimo un processo alla volta vi entri. I 3 requisiti sono: <strong>1) Mutua Esclusione</strong>, <strong>2) Progresso</strong> (nessun rinvio infinito se la risorsa è libera), <strong>3) Attesa Limitata</strong> (nessun processo resta in starvation).</p>
+</details>
+<br/>
+
+**29. Come funzionano i semafori di Dijkstra (`P(S)` e `V(S)`) e che differenza c'è tra semaforo binario e contatore?**
+<details>
+  <summary><strong>Mostra la risposta</strong></summary>
+  <p><code>P(S)</code> (<em>wait</em>) decrementa <code>S</code> se <code>S &gt; 0</code> oppure blocca il processo in stato <code>Waiting</code> nella coda del semaforo se <code>S == 0</code> (senza <em>busy waiting</em>); <code>V(S)</code> (<em>signal</em>) incrementa <code>S</code> e sveglia un processo in attesa. Un <strong>semaforo binario</strong> (valore iniziale <code>1</code>) protegge una singola risorsa; un <strong>semaforo contatore</strong> (valore iniziale <code>N</code>) gestisce <code>N</code> risorse identiche.</p>
+</details>
+<br/>
+
+**30. Elenca le 4 condizioni necessarie di Coffman per il *Deadlock* e spiega la differenza tra *Deadlock* e *Starvation*.**
+<details>
+  <summary><strong>Mostra la risposta</strong></summary>
+  <p>Le 4 condizioni di Coffman sono: <strong>1) Mutua Esclusione</strong>, <strong>2) Possesso e Attesa</strong> (<em>Hold and Wait</em>), <strong>3) Non-Prelazione</strong>, <strong>4) Attesa Circolare</strong>. Nel <strong>Deadlock</strong> i processi coinvolti sono bloccati irreversibilmente e nessuno progredisce; nella <strong>Starvation</strong> il sistema continua ad avanzare ma un singolo processo non riesce mai a ottenere le risorse.</p>
+</details>
+<br/>
+
+**31. Esponi il problema dei Cinque Filosofi a Cena e descrivi due soluzioni classiche che impediscono il Deadlock.**
+<details>
+  <summary><strong>Mostra la risposta</strong></summary>
+  <p>Cinque filosofi attorno a un tavolo condividono cinque forchette e ne servono due (sinistra e destra) per mangiare: se tutti prendono insieme la sinistra si genera <strong>Attesa Circolare (Deadlock)</strong>. Due soluzioni classiche sono: <strong>1) Il Cameriere</strong> (semaforo contatore a <code>N − 1 = 4</code> posti, così almeno uno trova sempre due forchette libere); <strong>2) Soluzione Asimmetrica</strong> (<code>F0</code>–<code>F3</code> prendono prima sinistra poi destra, mentre <code>F4</code> inverte l'ordine spezzando l'anello di attesa circolare).</p>
 </details>
 <br/>

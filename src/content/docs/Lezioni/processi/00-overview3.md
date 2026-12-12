@@ -10,6 +10,7 @@ In questa unità esploriamo **come il Sistema Operativo trasforma i programmi in
 * Analizzare gli stati di un processo, le transizioni di stato e le strutture dati del kernel come il PCB e il cambio di contesto (`3.2`, `3.3`).
 * Distinguere il concetto di thread da quello di processo e comprendere il multithreading (`3.4`).
 * Valutare il ruolo dei tre livelli di scheduler e confrontare i principali algoritmi di schedulazione della CPU (`3.5`, `3.6`).
+* Comprendere i rischi della concorrenza su risorse condivise (*Race Condition*, *Deadlock*), applicare la **Mutua Esclusione** tramite semafori e analizzare il problema classico dei **Cinque Filosofi a Cena** (`3.7`).
 
 ### Mappa del Percorso
 
@@ -21,6 +22,7 @@ In questa unità esploriamo **come il Sistema Operativo trasforma i programmi in
 | **3.4** | I Thread e il Multithreading | Processo vs Thread, memoria condivisa vs stack privato, User-level vs Kernel-level thread |
 | **3.5** | Schedulazione dei processi | Scheduler a lungo/medio/breve termine, dispatcher, preemptive vs non-preemptive, metriche |
 | **3.6** | Algoritmi di schedulazione della CPU | FCFS, SJF/SRTF, Priorità (starvation e aging), Round Robin, code multilivello, Gantt |
+| **3.7** | Concorrenza, Mutua Esclusione e Cinque Filosofi | Race Condition, Sezione Critica, Mutex, Semafori P/V, Deadlock (Coffman), 5 Filosofi |
 
 :::tip[Collegamento con il Laboratorio]
 Le esercitazioni guidate su interruzioni e diagrammi di Gantt di scheduling sono raccolte nella sezione dedicata `🧪 Laboratorio & Esercizi`.

@@ -1,22 +1,90 @@
 ---
-title: Informatica e Reti di Comunicazione
+title: TPSIT — Classe Terza
 tableOfContents: false
 ---
 import logoGreppi from '../../assets/greppi_net.png';
 
+export const base = (import.meta.env.BASE_URL || '/').replace(/\/+$/, '');
 
-<div style="text-align: center; display: flex; flex-direction: column; align-items: center; margin-top: 2rem;">
-  
-   {/* 1. L'IMMAGINE IN ALTO */}
-  <img src={logoGreppi.src} alt="Logo Villa Greppi" style="max-width: 200px; border-radius: 20px;" />
+export const moduli = [
+  {
+    badge: 'Modulo 1',
+    count: '1.1 – 1.12',
+    title: "🔢 Teoria e codifica dell'informazione",
+    desc: 'Informazione, comunicazione e interfacce, sistemi posizionali, binario/esadecimale/ottale, aritmetica binaria, CA2, IEEE 754, ASCII/Unicode e codifica multimediale.',
+    href: `${base}/lezioni/codifica/00-overview1/`,
+  },
+  {
+    badge: 'Modulo 2',
+    count: '2.1 – 2.8',
+    title: '🖥️ Caratteristiche generali dei SO',
+    desc: 'Ruolo del Sistema Operativo, architetture a strati e microkernel, User/Kernel Mode, storia dai sistemi batch al time-sharing, multiprocessore, tempo reale e distribuiti.',
+    href: `${base}/lezioni/sistemi-operativi/00-overview2/`,
+  },
+  {
+    badge: 'Modulo 3',
+    count: '3.1 – 3.7',
+    title: '⚙️ Gestione dei Processi',
+    desc: 'Programma vs processo, ciclo di vita e stati, PCB e Context Switch, algoritmi di scheduling della CPU, thread, mutua esclusione, semafori, deadlock e Cinque Filosofi.',
+    href: `${base}/lezioni/processi/00-overview3/`,
+  },
+  {
+    badge: 'Modulo 4',
+    count: '4.1 – 4.6',
+    title: '🧠 Gestione della Memoria',
+    desc: 'Gerarchia di memoria e località, address binding e MMU, partizionamento e frammentazione, paginazione e segmentazione, memoria virtuale e page fault.',
+    href: `${base}/lezioni/memoria/00-overview4/`,
+  },
+  {
+    badge: 'Modulo 5',
+    count: '5.1 – 5.4',
+    title: "💾 Gestione dell'Input/Output",
+    desc: 'Architettura I/O e driver, tecniche di trasferimento (Polling, Interrupt, DMA), dischi magnetici/SSD e scheduling del disco, spooling e buffering.',
+    href: `${base}/lezioni/io/00-overview5/`,
+  },
+  {
+    badge: 'Pratica & Esercizi',
+    count: 'Eserciziario',
+    title: '🧪 Laboratorio & Esercizi',
+    desc: 'Raccolta guidata di esercizi su conversioni, CA2, IEEE 754, diagrammi di Gantt per lo scheduling, traduzione di indirizzi in memoria virtuale e gestione I/O.',
+    href: `${base}/lezioni/laboratorio/00-esercizi-teoria/`,
+    highlight: true,
+  },
+];
 
-  {/* 2. IL TESTO IN MEZZO */}
-  <div style="font-size: 1.2rem; text-align: left; line-height: 1.8; max-width: 800px;">
-    Il presente materiale non rappresenta l'unica risorsa dalla quale studiare, si ribadisce:<br/>
-    • l'importanza di prendere appunti a lezione<br/>
-    • consultare il materiale presente su Teams
-  </div>
-  <div style="font-size: 1rem; text-align: right; line-height: 2; max-width: 800px; width: 100%;">
-    Dispensa a cura del Prof. Privitera
-  </div>
+<div class="home-dashboard not-content">
+  <section class="home-hero-card">
+    <img src={logoGreppi.src} alt="Logo Istituto Greppi" class="home-hero-logo" />
+    <div class="home-hero-body">
+      <span class="home-hero-kicker">Classe Terza · TPSIT</span>
+      <p class="home-hero-lead">
+        Il presente materiale non rappresenta l'unica risorsa dalla quale studiare; si ribadisce l'importanza di:
+      </p>
+      <ul class="home-hero-list">
+        <li>prendere appunti durante le lezioni in aula</li>
+        <li>consultare il materiale condiviso su Teams</li>
+        <li>allenarsi con le lavagne interattive, le domande flash e i ripassi di fine modulo</li>
+      </ul>
+      <p class="home-hero-author">Dispensa a cura del Prof. Privitera</p>
+    </div>
+  </section>
+
+  <section>
+    <h2 class="home-section-title">Percorso del Corso</h2>
+    <div class="module-grid">
+      {moduli.map((m) => (
+        <a
+          href={m.href}
+          class={m.highlight ? 'module-card module-card--highlight' : 'module-card'}
+        >
+          <div class="module-card-top">
+            <span class="module-badge">{m.badge}</span>
+            <span class="module-count">{m.count}</span>
+          </div>
+          <h3 class="module-title">{m.title}</h3>
+          <p class="module-desc">{m.desc}</p>
+        </a>
+      ))}
+    </div>
+  </section>
 </div>

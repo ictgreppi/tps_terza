@@ -4,11 +4,28 @@ import starlight from '@astrojs/starlight';
 
 // https://astro.build/config
 export default defineConfig({
-    site: 'https://ProfPrivi.github.io',
+    site: 'https://ictgreppi.github.io',
     base: '/tps_terza', // (ricorda lo slash iniziale!)
     integrations: [
         starlight({
             title: 'Appunti di TPS per la Terza',
+            head: [
+                {
+                    tag: 'link',
+                    attrs: { rel: 'preconnect', href: 'https://fonts.googleapis.com' },
+                },
+                {
+                    tag: 'link',
+                    attrs: { rel: 'preconnect', href: 'https://fonts.gstatic.com', crossorigin: true },
+                },
+                {
+                    tag: 'link',
+                    attrs: {
+                        rel: 'stylesheet',
+                        href: 'https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400;1,700&family=JetBrains+Mono:wght@400;600&display=swap',
+                    },
+                },
+            ],
             tableOfContents: {
                 minHeadingLevel: 2,
                 maxHeadingLevel: 4,
@@ -22,7 +39,6 @@ export default defineConfig({
             // 2. Inietta i componenti personalizzati
             components: {
                 ThemeSelect: './src/components/MenuToggle.astro',
-                SiteTitle: './src/components/ScrollProgress.astro',
                 Footer: './src/components/PageFooter.astro',
             },   
 
