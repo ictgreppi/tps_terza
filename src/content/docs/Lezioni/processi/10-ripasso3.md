@@ -1,17 +1,17 @@
 ---
-title: "3 Ripasso Generale (Moduli 3.1 - 3.7)"
-description: "Test di autovalutazione teorico a risposte aperte sui concetti chiave del Modulo 3 (Gestione dei Processi, Concorrenza, Mutua Esclusione e Cinque Filosofi)."
+title: "3 Ripasso Generale (Moduli 3.1 - 3.9)"
+description: "Test di autovalutazione teorico a risposte aperte sui concetti chiave del Modulo 3 (Gestione dei Processi, Interruzioni, Scheduling, Semafori e Deadlock)."
 ---
 
 ### Introduzione
 
-Avete completato l'Unità 3. Qui sotto trovate 31 domande teoriche a risposta aperta suddivise per sezione: provate a rispondere a voce alta o sul quaderno prima di aprire **"Mostra la risposta"**. Buono studio!
+Avete completato l'Unità 3. Qui sotto trovate 32 domande teoriche a risposta aperta suddivise per sezione: provate a rispondere a voce alta o sul quaderno prima di aprire **"Mostra la risposta"**. Buono studio!
 
 ---
 
 ### Sviluppo dell'Argomento: Domande di Ripasso
 
-#### Sezione 1: Programmi, Processi e Interruzioni (Modulo 3.1)
+#### Sezione 1: Programmi, Processi e Interruzioni (Moduli 3.1 – 3.2)
 
 **1. Qual è la differenza fondamentale tra un programma e un processo, e che relazione numerica esiste tra loro?**
 <details>
@@ -20,10 +20,10 @@ Avete completato l'Unità 3. Qui sotto trovate 31 domande teoriche a risposta ap
 </details>
 <br/>
 
-**2. Quali sono le 4 sezioni principali dello spazio di memoria di un processo?**
+**2. Quali sono le 4 sezioni principali dello spazio di memoria di un processo e in che direzione crescono Heap e Stack?**
 <details>
   <summary><strong>Mostra la risposta</strong></summary>
-  <p><strong>Testo (Codice)</strong> per le istruzioni macchina; <strong>Dati</strong> per variabili globali e costanti; <strong>Heap</strong> per l'allocazione dinamica; <strong>Stack</strong> (LIFO) per chiamate di funzione, parametri e variabili locali.</p>
+  <p><strong>Testo (Codice)</strong> in sola lettura per le istruzioni macchina; <strong>Dati</strong> per variabili globali e costanti; <strong>Heap</strong> per l'allocazione dinamica (cresce verso indirizzi alti); <strong>Stack</strong> (LIFO) per chiamate di funzione, parametri e variabili locali (cresce verso indirizzi bassi, in direzione opposta allo Heap).</p>
 </details>
 <br/>
 
@@ -48,7 +48,7 @@ Avete completato l'Unità 3. Qui sotto trovate 31 domande teoriche a risposta ap
 </details>
 <br/>
 
-#### Sezione 2: Stati, Transizioni, PCB e Context Switch (Moduli 3.2 – 3.3)
+#### Sezione 2: Stati, Transizioni, PCB e Context Switch (Moduli 3.3 – 3.4)
 
 **6. Elenca e spiega i 5 stati fondamentali del ciclo di vita di un processo.**
 <details>
@@ -106,7 +106,7 @@ Avete completato l'Unità 3. Qui sotto trovate 31 domande teoriche a risposta ap
 </details>
 <br/>
 
-#### Sezione 3: I Thread e il Multithreading (Modulo 3.4)
+#### Sezione 3: I Thread e il Multithreading (Modulo 3.5)
 
 **14. Che cos'è un thread e perché viene chiamato "processo leggero"?**
 <details>
@@ -143,7 +143,7 @@ Avete completato l'Unità 3. Qui sotto trovate 31 domande teoriche a risposta ap
 </details>
 <br/>
 
-#### Sezione 4: Schedulazione e Algoritmi di Scheduling (Moduli 3.5 – 3.6)
+#### Sezione 4: Schedulazione e Algoritmi di Scheduling (Moduli 3.6 – 3.7)
 
 **19. Spiega il ruolo dei tre livelli di scheduler: lungo, medio e breve termine.**
 <details>
@@ -201,7 +201,7 @@ Avete completato l'Unità 3. Qui sotto trovate 31 domande teoriche a risposta ap
 </details>
 <br/>
 
-#### Sezione 5: Concorrenza, Mutua Esclusione, Deadlock e Cinque Filosofi (Modulo 3.7)
+#### Sezione 5: Concorrenza, Mutua Esclusione, Semafori e Deadlock (Moduli 3.8 – 3.9)
 
 **27. Che cos'è una *Race Condition* e come può verificarsi durante un aggiornamento di una variabile condivisa?**
 <details>
@@ -224,14 +224,21 @@ Avete completato l'Unità 3. Qui sotto trovate 31 domande teoriche a risposta ap
 </details>
 <br/>
 
-**30. Elenca le 4 condizioni necessarie di Coffman per il *Deadlock* e spiega la differenza tra *Deadlock* e *Starvation*.**
+**30. Elenca le 4 condizioni necessarie di Coffman per il *Deadlock* e spiega come funziona la prevenzione.**
 <details>
   <summary><strong>Mostra la risposta</strong></summary>
-  <p>Le 4 condizioni di Coffman sono: <strong>1) Mutua Esclusione</strong>, <strong>2) Possesso e Attesa</strong> (<em>Hold and Wait</em>), <strong>3) Non-Prelazione</strong>, <strong>4) Attesa Circolare</strong>. Nel <strong>Deadlock</strong> i processi coinvolti sono bloccati irreversibilmente e nessuno progredisce; nella <strong>Starvation</strong> il sistema continua ad avanzare ma un singolo processo non riesce mai a ottenere le risorse.</p>
+  <p>Le 4 condizioni di Coffman sono: <strong>1) Mutua Esclusione</strong>, <strong>2) Possesso e Attesa</strong> (<em>Hold and Wait</em>), <strong>3) Non-Prelazione</strong>, <strong>4) Attesa Circolare</strong>. Poiché devono valere tutte contemporaneamente, per prevenire il Deadlock basta impedire <strong>anche una sola</strong> delle quattro condizioni.</p>
 </details>
 <br/>
 
-**31. Esponi il problema dei Cinque Filosofi a Cena e descrivi due soluzioni classiche che impediscono il Deadlock.**
+**31. Distingui chiaramente *Deadlock*, *Starvation* e *Livelock*.**
+<details>
+  <summary><strong>Mostra la risposta</strong></summary>
+  <p>Nel <strong>Deadlock</strong> tutti i processi del ciclo sono fermi in <code>Waiting</code> e nessuno progredisce mai; nella <strong>Starvation</strong> il sistema avanza regolarmente ma un singolo processo non riesce mai a ottenere risorse; nel <strong>Livelock</strong> i processi non sono fermi ma continuano a cambiare stato rispondendosi a vicenda senza compiere lavoro utile.</p>
+</details>
+<br/>
+
+**32. Esponi il problema dei Cinque Filosofi a Cena e descrivi due soluzioni classiche che impediscono il Deadlock.**
 <details>
   <summary><strong>Mostra la risposta</strong></summary>
   <p>Cinque filosofi attorno a un tavolo condividono cinque forchette e ne servono due (sinistra e destra) per mangiare: se tutti prendono insieme la sinistra si genera <strong>Attesa Circolare (Deadlock)</strong>. Due soluzioni classiche sono: <strong>1) Il Cameriere</strong> (semaforo contatore a <code>N − 1 = 4</code> posti, così almeno uno trova sempre due forchette libere); <strong>2) Soluzione Asimmetrica</strong> (<code>F0</code>–<code>F3</code> prendono prima sinistra poi destra, mentre <code>F4</code> inverte l'ordine spezzando l'anello di attesa circolare).</p>

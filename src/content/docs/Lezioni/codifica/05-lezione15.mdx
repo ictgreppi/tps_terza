@@ -47,20 +47,43 @@ Una volta calcolato l'opposto del numero da sottrarre, basterà fare un'addizion
 La moltiplicazione nel sistema decimale prevede di moltiplicare il primo numero per ogni cifra del secondo, spostandosi ogni volta di un posto a sinistra e infine sommando i prodotti parziali.
 Nel sistema binario questo procedimento risulta molto più semplice: i prodotti parziali possono essere solo per la cifra `0` (e quindi il risultato è una riga di zeri) o per la cifra `1` (e quindi si ricopia semplicemente il primo numero così com'è).
 
-*Esempio didattico:* Calcoliamo `10001 × 1011`.
-*   Si scrive in colonna.
-*   Si moltiplica per la prima cifra a destra (`1`), quindi si ricopia `10001`.
-*   Si passa alle cifre successive, spostandosi sempre di una posizione a sinistra. Quando la cifra del moltiplicatore è `0`, si può evitare di scrivere la riga di zeri e spostarsi direttamente di un'ulteriore posizione a sinistra per la cifra successiva.
-*   Infine, si esegue la somma in colonna dei risultati parziali, ottenendo **10111011**.
+*Esempio didattico:* Calcoliamo `10001 × 1011` (`17 × 11` in decimale):
+*   Si moltiplica per la prima cifra a destra (`1`), ricopiando `10001`.
+*   Si passa alle cifre successive spostandosi ogni volta di una posizione a sinistra (per la cifra `0` si ottiene una riga di zeri).
+*   Infine si sommano in colonna i prodotti parziali, ottenendo **`10111011`** (`187` in decimale):
+
+```text
+       10001   (17)
+     ×  1011   (11)
+    --------
+       10001   ← 10001 × 1
+      10001-   ← 10001 × 1 (spostato di 1)
+     00000--   ← 10001 × 0 (spostato di 2)
+  + 10001---   ← 10001 × 1 (spostato di 3)
+    --------
+    10111011   (187)
+```
 
 #### 4. La Divisione Binaria
 La divisione segue la medesima logica della divisione in colonna tradizionale.
 
-*Esempio didattico:* Dividiamo `1111011` per `101`.
-*   Dapprima si separano le prime tre cifre del dividendo (`111`) e si dividono per il divisore (`101`), ottenendo come quoziente parziale `1`.
-*   Si moltiplica il quoziente per il divisore (`1 × 101 = 101`), si incolonna sotto il dividendo e si effettua la sottrazione (`111 - 101 = 10`).
-*   Si abbassa la cifra successiva a destra (ottenendo `101`) e si ripete la divisione (`101` diviso `101` fa `1`).
-*   Si abbassano via via tutte le cifre fino a ottenere alla fine il quoziente e il resto della divisione.
+*Esempio didattico:* Dividiamo `1111011` (`123`) per `101` (`5`):
+*   Dapprima si separano le prime tre cifre del dividendo (`111`) e si dividono per il divisore (`101`), ottenendo come quoziente parziale `1` e resto `111 − 101 = 10`.
+*   Si abbassa la cifra successiva (`1`) ottenendo `101`: `101 ÷ 101 = 1` con resto `0`.
+*   Si abbassano le ultime tre cifre (`0`, `1`, `1`): in tutti e tre i passi il divisore `101` è maggiore del resto parziale, quindi si scrivono tre `0` nel quoziente fino al **quoziente `11000` (`24`)** con **resto `11` (`3`)**:
+
+```text
+  1111011 | 101
+ -101     +-------
+  ---      11000   (Quoziente = 24)
+   101    ← abbasso 1
+  -101
+   ---
+     00   ← abbasso 0 (101 non ci sta → 0)
+     001  ← abbasso 1 (101 non ci sta → 0)
+     0011 ← abbasso 1 (101 non ci sta → 0)
+       11   (Resto = 3; verifica: 24 × 5 + 3 = 123)
+```
 
 :::tip[Idea chiave]
 Grazie al **complemento a 2**, la CPU non ha bisogno di un circuito separato per la sottrazione: trasforma `A - B` in `A + (-B)` usando lo stesso circuito sommatore dell'addizione!

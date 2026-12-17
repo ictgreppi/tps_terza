@@ -24,6 +24,6 @@ In questa unità esploriamo **il ruolo, l'evoluzione storica, la struttura inter
 | **2.7** | Architettura di Von Neumann | Programma memorizzato, CPU (ALU, CU, PC, IR, ACC), Bus, ciclo Fetch-Decode-Execute |
 | **2.8** | Gerarchia delle Memorie | Piramide delle memorie, Cache, RAM vs ROM, Memorie di Massa (HDD vs SSD) |
 
-:::tip[Collegamento con il Laboratorio]
-Le esercitazioni di consolidamento e le schede di preparazione alle verifiche collegate a questo modulo sono raccolte nella sezione dedicata `🧪 Laboratorio & Esercizi`.
+:::tip[Esercitazioni Guidate del Modulo 2]
+Metti in pratica multiprogrammazione, User/Kernel Mode, ciclo di Von Neumann e tempo medio di accesso in memoria nel sottomodulo [🧪 Esercitazioni Modulo 2](/tps_terza/lezioni/sistemi-operativi/lab/01-esercizi-so/).
 :::

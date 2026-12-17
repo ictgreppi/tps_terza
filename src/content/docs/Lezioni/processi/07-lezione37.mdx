@@ -1,165 +1,104 @@
 ---
-title: "3.7 Concorrenza, Mutua Esclusione e i Cinque Filosofi a Cena"
-description: "Concorrenza tra processi, Race Condition, Sezione Critica, Mutua Esclusione, semafori di Dijkstra P/V, Deadlock (condizioni di Coffman) e problema dei Cinque Filosofi a Cena."
+title: "3.7 Algoritmi di schedulazione della CPU"
+description: "Confronto teorico e diagrammi di Gantt degli algoritmi di scheduling: FCFS, SJF/SRTF, Priorità (starvation e aging), Round Robin e Code Multilivello."
 ---
-import RaceConditionESezioneCritica from '/src/components/diagrammi/RaceConditionESezioneCritica.astro';
-import SimulatoreCinqueFilosofi from '/src/components/interattivi/SimulatoreCinqueFilosofi.astro';
+import SimulatoreSchedulingCPU from '/src/components/interattivi/SimulatoreSchedulingCPU.astro';
 
 ### Introduzione
 
-Nelle lezioni precedenti abbiamo visto come il Sistema Operativo gestisca molti processi e thread contemporaneamente alternandoli sulla CPU tramite lo *scheduling* e il *Context Switch* (`3.3`–`3.6`). Finché i processi lavorano su dati completamente separati, l'intercalazione sulla CPU non crea alcun problema. Ma cosa accade quando **due processi o due thread leggono e modificano la stessa risorsa condivisa** (una variabile in RAM, un file, una stampante o un record di un database)?
+Ora che nella lezione `3.6` abbiamo conosciuto i livelli di scheduler e le metriche di valutazione (*Waiting Time*, *Turnaround Time*, *Response Time*), possiamo rispondere alla domanda pratica più importante del Modulo 3: **con quali regole concrete lo scheduler sceglie il prossimo processo dalla Ready Queue?**
 
-Immagina un conto bancario condiviso con un saldo di `100 €` e due persone che prelevano `50 €` nello stesso istante da due sportelli bancomat diversi. Se il sistema non coordina gli accessi, uno dei due prelievi potrebbe andare perso e il conto potrebbe restare erroneamente a `50 €` invece di scendere a `0 €`!
-
-In questa lezione affrontiamo il cuore della **sincronizzazione dei processi**: scopriremo cos'è una **Race Condition**, come proteggere una **Sezione Critica** garantendo la **Mutua Esclusione** tramite i **Semafori di Dijkstra**, come nasce lo stallo (**Deadlock**) e come si analizza e si risolve uno dei problemi più celebri dell'informatica teorica: **i Cinque Filosofi a Cena**.
+Nel corso della storia dei Sistemi Operativi sono stati progettati diversi algoritmi, ciascuno con pregi precisi e difetti caratteristici (come il *convoy effect* o la *starvation*). In questa lezione studieremo i cinque approcci classici — **FCFS**, **SJF/SRTF**, **Priorità**, **Round Robin** e **Code Multilivello** — osservandoli in azione attraverso i **diagrammi di Gantt**.
 
 ---
 
 ### Sviluppo dell'Argomento
 
-#### 1. Concorrenza, Risorse Condivise e *Race Condition*
+#### 1. FCFS — First-Come, First-Served
+È l'algoritmo più semplice e intuitivo: funziona esattamente come la fila alla cassa del supermercato (coda **FIFO**, *First-In, First-Out*). Il primo processo che arriva nella *Ready Queue* ottiene la CPU e la mantiene fino al termine del suo *CPU burst* (è quindi **non-preemptive**).
+*   **Pregi:** Facilissimo da implementare, nessun processo resta bloccato per sempre.
+*   **Difetto principale — *Convoy Effect* (Effetto convoglio):** Se davanti alla coda arriva un processo lunghissimo *CPU-bound* (es. un carrello pieno fino all'orlo al supermercato), tutti i processi brevi *I/O-bound* dietro di lui (persone con una sola bottiglia d'acqua) restano fermi ad aspettare, facendo schizzare alle stelle il *Waiting Time* medio!
 
-Si parla di **concorrenza** quando più processi (o thread) avanzano nello stesso intervallo di tempo e competono per utilizzare le stesse **risorse condivise** (variabili in memoria, file, periferiche di I/O). Anche su una CPU con un solo core, il Sistema Operativo può interrompere un processo in qualsiasi istante (*Context Switch* per scadenza del quanto di tempo in Round Robin) e passare la CPU a un altro processo.
+#### 2. SJF (Shortest Job First) e SRTF (Shortest Remaining Time First)
+Per eliminare il *convoy effect*, l'algoritmo **SJF** assegna la CPU al processo pronto che possiede il **CPU burst più breve**.
+*   Esiste in due varianti:
+    *   **SJF non-preemptive:** Una volta avviato, il processo finisce il suo burst anche se nel frattempo arriva un lavoro più breve.
+    *   **SRTF (*Shortest Remaining Time First*, versione preemptive):** Se arriva in coda un processo con tempo rimanente inferiore a quello che resta al processo in esecuzione, il SO interrompe subito quello in corso e dà la CPU al nuovo arrivato.
+*   **Pregio matematico:** È dimostrato che SJF garantisce il **tempo medio di attesa (WT) minimo assoluto**!
+*   **Limite reale:** Nella realtà il Sistema Operativo **non può conoscere in anticipo** l'esatta durata futura di un programma! Deve quindi *stimarla* basandosi sul comportamento passato (media esponenziale dei burst precedenti). Inoltre, processi molto lunghi rischiano di attendere indefinitamente se continuano ad arrivare processi brevissimi.
 
-Una **Race Condition** (*condizione di corsa*) si verifica quando **il risultato finale di un calcolo dipende dall'ordine imprevedibile con cui lo scheduler alterna le istruzioni dei processi concorrenti**.
+#### 3. Scheduling a Priorità (*Starvation* e *Aging*)
+A ogni processo viene associato un numero intero che rappresenta la sua **priorità** (attenzione: per convenzione in molti testi e sistemi il numero più basso, come `1`, indica la priorità più alta!). Lo scheduler assegna sempre la CPU al processo pronto con priorità maggiore (può essere sia *preemptive* sia *non-preemptive*).
+*   **Problema critico — *Starvation* (Attesa indefinita / "Morte per fame"):** Se nel sistema continuano ad arrivare processi ad alta priorità, un processo a bassa priorità potrebbe non ricevere **mai** la CPU!
+*   **Soluzione — *Aging* (Invecchiamento):** Il Sistema Operativo aumenta gradualmente la priorità di un processo man mano che trascorre tempo in attesa nella *Ready Queue*. Così anche il processo nato con la priorità più bassa prima o poi raggiungerà la cima e verrà eseguito.
 
-Perché un'istruzione apparentemente semplicissima come `saldo = saldo - 50` può generare errori? Perché a livello di linguaggio macchina della CPU **non è un'operazione indivisibile**, ma si scompone in almeno tre micro-passaggi separati:
-1. **`LOAD` (Lettura):** carica il valore corrente di `saldo` dalla RAM in un registro privato della CPU.
-2. **`SUB` (Calcolo):** sottrae `50` nel registro della CPU.
-3. **`STORE` (Scrittura):** riscrive il nuovo valore dal registro alla RAM.
+#### 4. Round Robin (RR) — Il re del Time Sharing
+Progettato specificamente per i sistemi interattivi (*time sharing*), il **Round Robin** combina la semplicità della coda circolare FIFO con la **prelazione temporizzata**.
+*   Viene fissato un piccolo intervallo di tempo chiamato **Time Quantum (`q`)** (tipicamente 10–100 ms).
+*   Ogni processo in testa alla *Ready Queue* riceve la CPU per al massimo `q` millisecondi: se termina prima cede subito la CPU; se invece non ha finito allo scadere del timer viene interrotto e rimesso in fondo alla coda.
+*   **La scelta delicata del Quantum `q`:**
+    *   Se `q` è **troppo grande**, Round Robin degenera in un semplice **FCFS** (perdendo l'interattività).
+    *   Se `q` è **troppo piccolo**, il numero di *Context Switch* esplode e la CPU spreca gran parte del tempo in puro **overhead**.
 
-Se avviene un *Context Switch* tra il passo 1 e il passo 3 del Processo A, anche il Processo B legge dalla RAM il vecchio valore `100 €`. Entrambi calcolano `50 €` ed entrambi scrivono `50 €` in memoria: la scrittura di B sovrascrive quella di A provocando un **aggiornamento perduto (*Lost Update*)**.
+<SimulatoreSchedulingCPU />
 
-<RaceConditionESezioneCritica />
+#### 5. Code Multilivello (*Multilevel Queue*) e Tabella Comparativa
+I Sistemi Operativi reali (Windows, Linux, macOS) combinano i vantaggi degli algoritmi precedenti tramite le **Code Multilivello**: dividono i processi in classi distinte (es. processi di sistema urgenti, processi interattivi, processi batch in background), ciascuna con una propria coda e un proprio algoritmo interno (es. *Round Robin* per i processi interattivi, *FCFS* per quelli batch), e spesso permettono ai processi di spostarsi da una coda all'altra in base al loro comportamento (*Multilevel Feedback Queue*).
 
-#### 2. Sezione Critica e Requisiti della Mutua Esclusione
-
-La porzione di codice in cui un processo accede a una risorsa condivisa (modificando variabili comuni, file o dispositivi) prende il nome di **Sezione Critica** (*Critical Section*).
-
-Per evitare ogni *Race Condition*, il Sistema Operativo deve garantire il principio di **Mutua Esclusione**: *se un processo sta eseguendo la propria Sezione Critica su una certa risorsa, nessun altro processo può entrare nella propria Sezione Critica sulla stessa risorsa finché il primo non è uscito*.
-
-Una soluzione corretta al problema della Sezione Critica deve soddisfare **tre requisiti fondamentali**:
-1. **Mutua Esclusione (*Mutual Exclusion*):** al massimo un processo alla volta può trovarsi dentro la Sezione Critica.
-2. **Progresso (*Progress*):** se nessun processo è nella Sezione Critica e uno o più processi vogliono entrarvi, la scelta di chi entra non può essere rimandata all'infinito e non può dipendere da processi che stanno svolgendo altro codice fuori dalla Sezione Critica.
-3. **Attesa Limitata (*Bounded Waiting*):** deve esistere un limite finito al numero di volte che altri processi possono entrare nella Sezione Critica dopo che un processo ha richiesto l'accesso, impedendo così la *starvation* (attesa indefinita).
-
-Nella pratica quotidiana della programmazione, il meccanismo più semplice per realizzare la mutua esclusione è il **Mutex** (*Mutual Exclusion Lock*): una sorta di "chiave del bagno" con due operazioni, `lock()` all'ingresso della Sezione Critica e `unlock()` all'uscita.
-
-#### 3. I Semafori di Dijkstra: `P(S)` e `V(S)`
-
-Nel 1965 l'informatico olandese **Edsger W. Dijkstra** introdusse uno strumento elegante e potentissimo per la sincronizzazione: il **Semaforo**. Un semaforo è una variabile intera protetta `S` (inizializzata a un valore non negativo) associata a una coda di attesa del kernel, sulla quale si possono eseguire **solo due operazioni atomiche** (cioè indivisibili, che la CPU esegue senza poter essere interrotta a metà):
-
-*   **`P(S)` — anche detta `wait(S)` o `down(S)`** (dall'olandese *Proberen*, "provare"):
-    *   Decrementa `S` (o controlla se `S > 0`): se `S > 0`, riduce `S` di `1` e il processo entra subito nella Sezione Critica.
-    *   Se invece `S == 0`, il processo **si blocca** passando dallo stato `Running` allo stato `Waiting` e viene inserito nella coda di attesa del semaforo (evitando così l'*attesa attiva* / *busy waiting*, cioè senza sprecare cicli di CPU controllando a vuoto in un ciclo `while`).
-*   **`V(S)` — anche detta `signal(S)` o `up(S)`** (dall'olandese *Verhogen*, "incrementare"):
-    *   Quando il processo esce dalla Sezione Critica, incrementa `S` di `1`.
-    *   Se nella coda del semaforo c'era un processo bloccato in attesa, il Sistema Operativo lo sveglia spostandolo nella *Ready Queue* (stato `Ready`).
-
-Esistono due tipi principali di semafori:
-*   **Semaforo Binario (`S` inizializzato a `1`):** assume solo i valori `0` e `1` e funziona esattamente come un **Mutex** per garantire la mutua esclusione su una singola risorsa (es. il saldo bancario).
-*   **Semaforo Contatore (`S` inizializzato a `N`):** controlla l'accesso a un insieme di **`N` risorse identiche** (es. `4` posti a un tavolo, `3` stampanti identiche o `10` slot liberi in un buffer). Ogni `P(S)` occupa uno slot finché `S` non arriva a `0`.
-
-```text
-// Schema classico di protezione con semaforo binario S = 1
-P(S);                  // Richiede l'accesso (se S == 0, il processo si blocca in Waiting)
-  // --- SEZIONE CRITICA ---
-  saldo = saldo - 50;  // Solo un processo alla volta esegue questa riga!
-  // --- FINE SEZIONE CRITICA ---
-V(S);                  // Rilascia la risorsa e sveglia l'eventuale processo in attesa
-```
-
-#### 4. Il *Deadlock* e le 4 Condizioni di Coffman
-
-Proteggere le risorse con semafori e lock risolve la *Race Condition*, ma introduce un nuovo pericolo mortale quando i processi richiedono **più risorse contemporaneamente**: il **Deadlock** (o *stallo*).
-
-Si ha un **Deadlock** quando un insieme di processi è bloccato per sempre perché **ogni processo detiene una risorsa e attende un'altra risorsa posseduta da un altro processo dello stesso insieme**. Nessuno può avanzare e nessuno rilascerà mai la risorsa che già tiene in mano!
-
-Nel 1971 Edward Coffman dimostrò che un Deadlock può verificarsi **solo se sono soddisfatte contemporaneamente tutte e 4 le seguenti condizioni necessarie**:
-
-| Condizione di Coffman | Significato concreto |
-| :--- | :--- |
-| **1. Mutua Esclusione** | Almeno una risorsa non è condivisibile: può essere usata da un solo processo alla volta. |
-| **2. Possesso e Attesa (*Hold and Wait*)** | Un processo trattiene almeno una risorsa già acquisita mentre aspetta di ottenerne altre. |
-| **3. Non-Prelazione (*No Preemption*)** | Il Sistema Operativo non può strappare forzatamente una risorsa a un processo: solo il processo può rilasciarla volontariamente. |
-| **4. Attesa Circolare (*Circular Wait*)** | Esiste un anello chiuso di processi `P0 → P1 → ... → Pn → P0` in cui ciascuno attende una risorsa posseduta dal successivo. |
-
-L'aspetto geniale delle 4 condizioni è pratico: **basta impedire anche una sola delle 4 condizioni per rendere il Deadlock matematicamente impossibile!**
-
-#### 5. Il Problema dei Cinque Filosofi a Cena (*Dijkstra, 1965*)
-
-Per mostrare in modo immediato e memorabile i rischi della sincronizzazione multi-risorsa, Dijkstra formulò il celebre problema dei **Cinque Filosofi a Cena** (*Dining Philosophers Problem*):
-
-*   Attorno a un tavolo rotondo siedono **5 filosofi (`F0`, `F1`, `F2`, `F3`, `F4`)**, che rappresentano **5 processi concorrenti**.
-*   Al centro c'è una ciotola di riso (o spaghetti) e tra ogni coppia di filosofi adiacenti è posata **una sola forchetta** (o bacchetta), per un totale di **5 forchette (`B0`–`B4`)**, che rappresentano **5 risorse condivise in mutua esclusione**.
-*   Ogni filosofo alterna due attività: **pensare** (non usa risorse) e **mangiare**.
-*   **Vincolo fondamentale:** per mangiare, ogni filosofo ha bisogno di **entrambe** le forchette ai propri lati (quella sinistra e quella destra), che deve prendere una alla volta e poi riporre sul tavolo quando ha finito.
-
-**Perché la soluzione ingenua fallisce?**  
-Se programmiamo tutti e 5 i filosofi con la stessa regola intuitiva — *"prendi prima la forchetta alla tua sinistra `P(B[i])`, poi quella alla tua destra `P(B[(i+1)%5])`, mangia, posa entrambe"* — tutto funziona finché i filosofi mangiano in momenti diversi. Ma se **tutti e 5 hanno fame nello stesso istante**, ognuno prende la propria forchetta sinistra nello stesso momento (`B0..B4` tutte occupate!) e si blocca per sempre aspettando la forchetta destra tenuta dal vicino: si chiude un anello perfetto di **Attesa Circolare** e tutti muoiono di fame in **Deadlock**!
-
-**Le 3 soluzioni classiche anti-Deadlock:**
-
-| Strategia | Come funziona | Quale condizione di Coffman spezza |
-| :--- | :--- | :--- |
-| **1. Il Cameriere (`Semaforo = N − 1 = 4`)** | Un semaforo contatore limita a **massimo 4** i filosofi autorizzati a sedersi e chiedere forchette contemporaneamente. Con 5 forchette per 4 filosofi, per il principio dei cassetti almeno uno riesce sempre a prenderne 2 e mangiare. | Impedisce la chiusura dell'**Attesa Circolare** completa. |
-| **2. Soluzione Asimmetrica (Ordine delle risorse)** | I filosofi `F0`–`F3` prendono prima sinistra poi destra; **`F4` inverte l'ordine** (prima destra `B0`, poi sinistra `B4`). È equivalente a numerare le forchette e imporre di prenderle sempre in ordine crescente. | Spezza l'**Attesa Circolare**: l'anello non può più chiudersi. |
-| **3. Acquisizione Atomica (Tutto o niente)** | Un filosofo prende le due forchette dentro una breve sezione critica protetta da un mutex globale: o le prende **entrambe subito**, oppure non ne trattiene nessuna e aspetta. | Elimina **Possesso e Attesa (*Hold and Wait*)**. |
-
-Prova subito nella lavagna interattiva qui sotto a provocare il Deadlock con il protocollo ingenuo e poi a osservare perché **Cameriere** e **Asimmetrico** lo impediscono del tutto!
-
-<SimulatoreCinqueFilosofi />
+| Algoritmo | Prelazione | Pregio principale | Difetto / Rischio |
+| :--- | :---: | :--- | :--- |
+| **FCFS** | No | Semplicissimo, nessuna starvation | *Convoy effect*, alto WT medio |
+| **SJF / SRTF** | No / Sì | Minimo *Waiting Time* medio teorico | Durata futura ignota, rischio starvation per job lunghi |
+| **Priorità** | No / Sì | Rispetta l'urgenza dei processi critici | **Starvation** (risolta con **Aging**) |
+| **Round Robin** | Sì | Equo, ottimo **Response Time** | Prestazioni molto sensibili alla scelta del quantum `q` |
+| **Code Multilivello** | Sì | Flessibile, usato nei SO moderni | Maggiore complessità di configurazione |
 
 :::tip[Idea chiave]
-La sincronizzazione è sempre un equilibrio fra due estremi: senza **mutua esclusione** si corrompono i dati (*Race Condition*), ma con una mutua esclusione progettata male su più risorse si rischia il blocco totale (**Deadlock**). Spezzare anche **una sola** delle 4 condizioni di Coffman (in particolare l'*attesa circolare* o il *possesso e attesa*) elimina il Deadlock alla radice.
+Non esiste un algoritmo perfetto per tutto: **SJF** minimizza l'attesa media (ma richiede di conoscere la durata), **Round Robin** garantisce reattività a tutti gli utenti, e **Priorità + Aging** protegge i compiti urgenti evitando la *starvation*.
 :::
 
 :::caution[Errore tipico in verifica]
-Non confondere **Deadlock** e **Starvation**! Nel **Deadlock** i processi coinvolti sono **bloccati in modo permanente e nessuno fa progressi** (stallo circolare: es. i 5 filosofi con una forchetta ciascuno). Nella **Starvation** il sistema nel complesso **continua a lavorare e altri processi avanzano**, ma un singolo processo sfortunato non riesce mai a ottenere le risorse (es. `F1` resta sempre a digiuno perché `F0` e `F2` si alternano a mangiare senza mai lasciare libere entrambe le sue forchette nello stesso momento).
+Nel calcolo del **Waiting Time** con **Round Robin**, attenzione a non prendere solo l'istante di primo avvio! Poiché un processo viene interrotto e ripreso più volte, la formula sicura e infallibile è sempre: **`WT = Turnaround Time − CPU Burst`** (dove `TT = Istante di completamento finale − Istante di arrivo`).
 :::
 
-:::note[Per approfondire]
-Esiste anche una terza anomalia curiosa chiamata **Livelock**: immagina due filosofi gentilissimi che, vedendo occupata la seconda forchetta, posano entrambi la prima per educazione, aspettano un secondo, la riprendono insieme, la riposano insieme all'infinito. A differenza del Deadlock non sono fermi nello stato `Waiting`, ma continuano a cambiare stato senza mai riuscire a mangiare!
+:::tip[Allenati su carta]
+Metti subito in pratica diagrammi di Gantt e calcoli di Waiting Time e Turnaround Time nelle [Esercitazioni guidate del Modulo 3](/tps_terza/lezioni/processi/lab/01-esercizi-processi/).
 :::
-
----
 
 ### Mettiti alla prova (Domande Flash)
 
 <details>
-  <summary><strong>1. Domanda rapida:</strong> Perché l'istruzione <code>contatore = contatore + 1</code> eseguita da due thread concorrenti può dare un risultato sbagliato anche su una CPU con un solo core?</summary>
-  <p>Perché l'operazione non è <strong>atomica</strong>: si scompone in lettura dalla RAM (<code>LOAD</code>), incremento in registro (<code>ADD</code>) e scrittura in RAM (<code>STORE</code>). Se avviene un <em>Context Switch</em> a metà, entrambi i thread leggono lo stesso valore iniziale e una delle due scritture sovrascrive l'altra (<strong>Race Condition</strong> / <em>Lost Update</em>).</p>
+  <summary><strong>1. Domanda rapida:</strong> Che cos'è il <em>convoy effect</em> e in quale algoritmo si manifesta tipicamente?</summary>
+  <p>Si manifesta in <strong>FCFS</strong> quando un processo molto lungo occupa per primo la CPU, costringendo tutti i processi brevi arrivati dopo a restare bloccati in fila dietro di lui.</p>
 </details>
 
 <details>
-  <summary><strong>2. Domanda rapida:</strong> Che differenza c'è tra un semaforo binario e un semaforo contatore, e perché <code>P(S)</code> è molto più efficiente di un ciclo <code>while (occupato) {}</code>?</summary>
-  <p>Un <strong>semaforo binario</strong> (valori <code>0/1</code>) protegge una singola risorsa in mutua esclusione; un <strong>semaforo contatore</strong> (inizializzato a <code>N</code>) controlla un pool di <code>N</code> risorse identiche (come i 4 posti del Cameriere nei Filosofi). Inoltre <code>P(S)</code> sposta il processo bloccato in stato <code>Waiting</code> senza consumare CPU, mentre il ciclo <code>while</code> spreca cicli di calcolo in <em>busy waiting</em>.</p>
+  <summary><strong>2. Domanda rapida:</strong> Cos'è la <em>starvation</em> nello scheduling a priorità e con quale tecnica viene risolta?</summary>
+  <p>La <strong>starvation</strong> è l'attesa indefinita di un processo a bassa priorità continuamente scavalcato da processi più urgenti; si risolve con l'<strong>aging</strong> (aumentare gradualmente la priorità del processo man mano che invecchia in coda).</p>
 </details>
 
 <details>
-  <summary><strong>3. Trova l'errore:</strong> "Per evitare il Deadlock nel problema dei Cinque Filosofi è necessario violare tutte e 4 le condizioni di Coffman contemporaneamente."</summary>
-  <p><strong>Falso!</strong> Le 4 condizioni di Coffman sono <em>tutte</em> necessarie affinché si verifichi un Deadlock: per impedirlo basta violarne <strong>anche una sola</strong> (ad esempio l'<em>Attesa Circolare</em> con il filosofo asimmetrico, oppure <em>Possesso e Attesa</em> prendendo le due forchette in modo atomico).</p>
+  <summary><strong>3. Vero o Falso:</strong> In Round Robin, scegliere un quanto di tempo <code>q</code> enormemente grande fa comportare l'algoritmo esattamente come FCFS.</summary>
+  <p><strong>Vero.</strong> Se <code>q</code> è più grande del CPU burst di tutti i processi, nessuno viene mai interrotto dal timer e ogni processo finisce in ordine di arrivo (FCFS).</p>
 </details>
 
 ---
 
 ### Sintesi
 
-*   **Race Condition:** Errore imprevedibile dovuto all'accesso concorrente non coordinato a una risorsa condivisa quando operazioni non atomiche vengono interrotte da un *Context Switch*.
-*   **Sezione Critica e Mutua Esclusione:** Il tratto di codice che usa risorse condivise deve essere eseguito da un solo processo alla volta, garantendo anche *progresso* e *attesa limitata*.
-*   **Semafori di Dijkstra (`P`/`V`):** Strumenti atomici del kernel (`wait`/`signal`) che coordinano i processi senza *busy waiting*; esistono binari (`1`) e contatori (`N`).
-*   **Deadlock e 4 Condizioni di Coffman:** Stallo permanente possibile solo se coesistono *Mutua Esclusione*, *Possesso e Attesa*, *Non-Prelazione* e *Attesa Circolare*.
-*   **I Cinque Filosofi a Cena:** Modello classico per progettare protocolli anti-Deadlock tramite **Cameriere (`N − 1`)**, **ordine asimmetrico delle risorse** o **acquisizione atomica**.
+*   **FCFS:** Semplice coda FIFO non-preemptive, penalizzata dal *convoy effect*.
+*   **SJF / SRTF:** Ottimali per il tempo di attesa medio, ma nella pratica richiedono di stimare la durata futura dei burst.
+*   **Priorità:** Favorisce i processi più urgenti ma espone alla *starvation*, contrastata tramite *aging*.
+*   **Round Robin:** Assegna a turno un *time quantum* `q` fisso, offrendo un eccellente *Response Time* se `q` è ben calibrato rispetto all'overhead di Context Switch.
+*   **Code Multilivello:** Architettura adottata nei SO moderni per classificare e schedulare insieme processi interattivi e processi in background.
 
 ---
 
 ### Glossario
 
-*   **Concorrenza:** Esecuzione sovrapposta nel tempo di più processi o thread che condividono risorse e CPU.
-*   **Race Condition:** Anomalia in cui l'esito finale di un programma dipende dall'ordine casuale di esecuzione dei processi concorrenti.
-*   **Operazione Atomica:** Operazione indivisibile eseguita interamente senza possibilità di interruzione da parte dello scheduler o di altri core.
-*   **Sezione Critica:** Segmento di codice in cui un processo legge o modifica una risorsa condivisa con altri processi.
-*   **Mutua Esclusione:** Proprietà che garantisce l'accesso alla Sezione Critica a un solo processo alla volta.
-*   **Semaforo (di Dijkstra):** Variabile intera protetta del Sistema Operativo modificabile solo tramite le primitive atomiche `P(S)` (*wait*) e `V(S)` (*signal*), dotata di coda di attesa.
-*   **Deadlock (Stallo):** Situazione di blocco irreversibile in cui un insieme di processi attende indefinitamente risorse detenute da altri processi dello stesso insieme.
-*   **Attesa Circolare:** Catena chiusa di processi in cui ognuno detiene almeno una risorsa richiesta dal processo successivo nell'anello.
+*   **Diagramma di Gantt:** Rappresentazione grafica su linea temporale che mostra in quale intervallo di tempo ciascun processo occupa la CPU.
+*   **CPU Burst:** Durata continua di utilizzo della CPU richiesta da un processo prima di terminare o fermarsi per un'operazione di I/O.
+*   **Convoy Effect:** Rallentamento generale in FCFS dovuto a molti processi brevi bloccati dietro un singolo processo lungo.
+*   **Starvation:** Condizione anomala in cui un processo pronto non riesce mai a ottenere la CPU perché continuamente scavalcato da altri.
+*   **Aging:** Tecnica anti-starvation che incrementa progressivamente la priorità di un processo in funzione del tempo trascorso in attesa.
+*   **Time Quantum (`q`):** Intervallo massimo di CPU concesso consecutivamente a un processo nell'algoritmo Round Robin.

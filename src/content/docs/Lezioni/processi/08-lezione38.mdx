@@ -1,0 +1,116 @@
+---
+title: "3.8 Concorrenza, Race Condition, Sezione Critica e Semafori"
+description: "Concorrenza tra processi e thread, Race Condition (Lost Update), Sezione Critica, requisiti della Mutua Esclusione, Mutex e Semafori di Dijkstra P(S)/V(S)."
+---
+import RaceConditionESezioneCritica from '/src/components/diagrammi/RaceConditionESezioneCritica.astro';
+
+### Introduzione
+
+Nelle lezioni precedenti (`3.4`–`3.7`) abbiamo visto come il Sistema Operativo alterni processi e thread sulla CPU mediante *Context Switch* e *scheduling*, e come i thread di uno stesso processo condividano lo stesso spazio di memoria. Finché lavorano su dati separati non nasce alcun conflitto.
+
+Ma cosa accade quando **due processi o thread modificano contemporaneamente la stessa risorsa condivisa**? Immagina un conto bancario da `100 €` e due prelievi simultanei da `50 €` su due sportelli diversi: senza coordinamento, uno dei due aggiornamenti può andare perso lasciando il saldo erroneamente a `50 €` invece di `0 €`! In questa lezione studiamo **Race Condition**, **Sezione Critica**, **Mutua Esclusione**, **Mutex** e **Semafori di Dijkstra (`P`/`V`)**.
+
+---
+
+### Sviluppo dell'Argomento
+
+#### 1. Concorrenza, Risorse Condivise e *Race Condition*
+
+Si ha **concorrenza** quando più processi o thread avanzano nello stesso intervallo temporale accedendo a **risorse condivise** (variabili in RAM, file, database). Questo vale **anche su CPU single-core**, perché lo scheduler *preemptive* (`3.6`) può interrompere un processo in qualunque istante tramite *Context Switch*.
+
+Una **Race Condition** (*condizione di corsa*) si verifica quando **il risultato finale dipende dall'ordine imprevedibile con cui lo scheduler alterna le istruzioni dei processi concorrenti**.
+
+Un'istruzione apparentemente semplice come `saldo = saldo - 50` non è **atomica** (indivisibile), ma si scompone in tre passi macchina:
+1.  **`LOAD`:** legge `saldo` dalla RAM in un registro della CPU.
+2.  **`SUB`:** sottrae `50` nel registro.
+3.  **`STORE`:** riscrive il risultato in RAM.
+
+Se avviene un *Context Switch* tra `LOAD` e `STORE` del Processo A, anche il Processo B legge il vecchio valore `100 €`, calcola `50 €` e scrive `50 €`. Al rientro di A, anche A scrive `50 €`, causando un **aggiornamento perduto (*Lost Update*)**.
+
+<RaceConditionESezioneCritica />
+
+#### 2. Sezione Critica e Requisiti della Mutua Esclusione
+
+Il tratto di codice in cui un processo legge o modifica una risorsa condivisa si chiama **Sezione Critica** (*Critical Section*). Per impedire ogni *Race Condition* serve la **Mutua Esclusione**: *se un processo si trova nella Sezione Critica su una risorsa, nessun altro processo può entrarvi finché il primo non è uscito*.
+
+Una soluzione corretta deve garantire **tre requisiti fondamentali**:
+1.  **Mutua Esclusione:** al massimo un processo alla volta nella Sezione Critica.
+2.  **Progresso:** se la Sezione Critica è libera, la scelta di chi entra non può essere rinviata all'infinito né bloccata da processi esterni.
+3.  **Attesa Limitata (*Bounded Waiting*):** esiste un limite finito al numero di sorpassi subiti da un processo in attesa, evitando la *starvation*.
+
+#### 3. *Mutex* e Semafori di Dijkstra: `P(S)` e `V(S)`
+
+Nella pratica, lo strumento più diretto per la mutua esclusione è il **Mutex** (*Mutual Exclusion Lock*): una "chiave unica" con due operazioni atomiche, `lock()` in ingresso e `unlock()` in uscita.
+
+Nel 1965 **Edsger W. Dijkstra** introdusse una struttura ancora più generale: il **Semaforo**, cioè una variabile intera protetta `S` (≥ 0) gestita dal Kernel con una propria coda di attesa, modificabile solo tramite **due primitive atomiche**:
+
+*   **`P(S)` — detta `wait(S)` o `down(S)`** (*Proberen*, "provare"):
+    *   Se `S > 0`, decrementa `S` di `1` e il processo entra nella Sezione Critica.
+    *   Se `S == 0`, il processo passa dallo stato `Running` a `Waiting` (`3.3`) nella coda del semaforo, liberando la CPU.
+*   **`V(S)` — detta `signal(S)` o `up(S)`** (*Verhogen*, "incrementare"):
+    *   Incrementa `S` di `1` all'uscita dalla Sezione Critica e, se c'è un processo bloccato in coda, lo risveglia spostandolo in `Ready`.
+
+```text
+// Protezione con semaforo binario S = 1
+P(S);                  // Se S == 1 -> S diventa 0 ed entra; se S == 0 -> Waiting
+  saldo = saldo - 50;  // SEZIONE CRITICA protetta
+V(S);                  // S torna 1 e risveglia l'eventuale processo in coda
+```
+
+#### 4. Semafori Binari vs Contatori ed Eliminazione del *Busy Waiting*
+
+| Tipo di Semaforo | Valore iniziale | Scopo tipico | Esempio concreto |
+| :--- | :---: | :--- | :--- |
+| **Semaforo Binario** | `S = 1` | Mutua esclusione su una singola risorsa (come un **Mutex**) | Saldo bancario condiviso o file di log |
+| **Semaforo Contatore** | `S = N` | Gestione di un pool di `N` risorse identiche | `3` stampanti di reparto, `4` posti a un tavolo |
+
+Il grande vantaggio dei semafori del Kernel è l'eliminazione del **busy waiting** (*attesa attiva*): invece di far girare a vuoto un processo bloccato in un ciclo `while (occupato) {}` (spreco di CPU analogo al *polling* visto in `3.2`), il Kernel lo parcheggia in stato `Waiting` fino alla `V(S)`.
+
+Nella prossima lezione (`3.9`) vedremo il rischio opposto che nasce usando più semafori insieme: lo stallo permanente (**Deadlock**) e il problema dei Cinque Filosofi.
+
+:::tip[Idea chiave]
+Un'istruzione semplice (`x = x + 1`) si spezza sulla CPU in `LOAD → ADD → STORE`: senza **mutua esclusione** il *Context Switch* crea una **Race Condition**. I semafori `P(S)`/`V(S)` proteggono la **Sezione Critica** in modo atomico senza *busy waiting*.
+:::
+
+:::caution[Errore tipico in verifica]
+Attenzione a `P(S)` e `V(S)`: dimenticare la `V(S)` finale blocca per sempre tutti gli altri processi; invertire `V(S)` prima di `P(S)` distrugge la mutua esclusione facendo entrare più processi contemporaneamente!
+:::
+
+### Mettiti alla prova (Domande Flash)
+
+<details>
+  <summary><strong>1. Domanda rapida:</strong> Perché <code>contatore = contatore + 1</code> può dare un risultato errato anche su una CPU single-core?</summary>
+  <p>Perché non è un'operazione <strong>atomica</strong> (si scompone in <code>LOAD</code>, <code>ADD</code>, <code>STORE</code>): un <em>Context Switch</em> a metà fa leggere a due thread lo stesso valore iniziale causando una <strong>Race Condition</strong> (<em>Lost Update</em>).</p>
+</details>
+
+<details>
+  <summary><strong>2. Domanda rapida:</strong> Che differenza c'è tra un semaforo binario e un semaforo contatore?</summary>
+  <p>Il <strong>semaforo binario</strong> (inizializzato a <code>1</code>) protegge una singola risorsa in mutua esclusione; il <strong>semaforo contatore</strong> (inizializzato a <code>N</code>) controlla un pool di <code>N</code> risorse identiche.</p>
+</details>
+
+<details>
+  <summary><strong>3. Vero o Falso:</strong> Un processo bloccato su <code>P(S)</code> consuma il 100% della CPU controllando <code>S</code> in un ciclo infinito.</summary>
+  <p><strong>Falso.</strong> Viene spostato dal Kernel in stato <code>Waiting</code> nella coda del semaforo, evitando il <em>busy waiting</em> finché non arriva una <code>V(S)</code>.</p>
+</details>
+
+---
+
+### Sintesi
+
+*   **Race Condition:** Errore dipendente dall'ordine di schedulazione durante accessi concorrenti non protetti a dati condivisi.
+*   **Sezione Critica:** Codice su risorse condivise che richiede *Mutua Esclusione*, *Progresso* e *Attesa Limitata*.
+*   **Semafori di Dijkstra:** Variabili intere atomiche del Kernel gestite con `P(S)` (*wait*) e `V(S)` (*signal*), binari (`1`) o contatori (`N`).
+*   **Zero *busy waiting*:** I processi in attesa passano in `Waiting` senza sprecare cicli di CPU.
+
+---
+
+### Glossario
+
+*   **Concorrenza:** Esecuzione sovrapposta nel tempo di più processi o thread che condividono CPU e risorse.
+*   **Race Condition:** Anomalia in cui l'esito dipende dall'ordine imprevedibile di intercalazione dei processi concorrenti.
+*   **Operazione Atomica:** Operazione indivisibile completata senza possibilità di interruzione a metà.
+*   **Sezione Critica:** Tratto di codice che accede in lettura/scrittura a una risorsa condivisa.
+*   **Mutua Esclusione:** Proprietà che ammette al massimo un processo alla volta nella Sezione Critica.
+*   **Mutex:** Lock binario (`lock`/`unlock`) dedicato alla mutua esclusione su una risorsa.
+*   **Semaforo (di Dijkstra):** Variabile intera protetta del SO con coda di attesa, modificabile solo con `P(S)` e `V(S)`.
+*   **Busy Waiting:** Attesa attiva in cui un processo spreca cicli di CPU controllando ripetutamente una condizione.

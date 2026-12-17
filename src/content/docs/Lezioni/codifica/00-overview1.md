@@ -28,6 +28,6 @@ In questa unità esploriamo **come l'informazione nasce, viene trasmessa e viene
 | **1.11** | Grafica digitale | Vettoriale vs Raster (pixel), interpolazione, `.jpg`, `.gif`, `.png`, lossy/lossless |
 | **1.12** | Formati Audio e Video | Campionamento, WAV/MP3, MIDI, FPS, Aspect Ratio, interlacciamento, Codec |
 
-:::tip[Collegamento con il Laboratorio]
-Le esercitazioni guidate di ripasso e preparazione alle verifiche scritte collegate a questo modulo sono raccolte nella sezione dedicata `🧪 Laboratorio & Esercizi`.
+:::tip[Esercitazioni Guidate del Modulo 1]
+Allenati su conversioni di base, complemento a 2, standard IEEE 754 e peso dei file multimediali nel sottomodulo [🧪 Esercitazioni Modulo 1](/tps_terza/lezioni/codifica/lab/01-esercizi-codifica/).
 :::

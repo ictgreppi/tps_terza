@@ -22,6 +22,6 @@ In questa unità esploriamo **come il Sistema Operativo e la MMU gestiscono, pro
 | **4.5** | La Memoria Virtuale | Principio di località, demand paging, bit di presenza/modifica, gestione Page Fault, thrashing |
 | **4.6** | Gestione e Rimpiazzamento Pagine | FIFO e Anomalia di Belady, Ottimo, LRU, Second Chance/Clock, Working Set |
 
-:::tip[Collegamento con il Laboratorio]
-Gli esercizi svolti su traduzione di indirizzi in paginazione e simulazione di Page Fault sono raccolti nella sezione dedicata `🧪 Laboratorio & Esercizi`.
+:::tip[Esercitazioni Guidate del Modulo 4]
+Esercitati su MMU Base/Limite, allocazione contigua, traduzione di indirizzi in paginazione e confronto FIFO vs LRU nel sottomodulo [🧪 Esercitazioni Modulo 4](/tps_terza/lezioni/memoria/lab/01-esercizi-memoria/).
 :::

@@ -1,98 +1,108 @@
 ---
-title: "3.2 Stati di un processo e transizioni di stato"
-description: "Ciclo di vita di un processo, modello a 5 stati (New, Ready, Running, Waiting, Terminated), cause delle transizioni e stati di sospensione."
+title: "3.2 Polling, Interruzioni e Ciclo ISR/IRET"
+description: "Superamento del polling tramite interruzioni, classificazione hardware/software (asincrone, sincrone, NMI, System Call) e ciclo completo PC/PSW, Vettore, ISR e IRET."
 ---
-import SimulatoreStatiProcesso from '/src/components/interattivi/SimulatoreStatiProcesso.astro';
+import ClassificazioneInterruzioni from '/src/components/diagrammi/ClassificazioneInterruzioni.astro';
+import CicloGestioneInterruzione from '/src/components/diagrammi/CicloGestioneInterruzione.astro';
 
 ### Introduzione
 
-Nella lezione precedente abbiamo stabilito la distinzione essenziale tra un programma (entità statica salvata su disco) e un **processo** (entità dinamica in esecuzione nella RAM). Poiché un computer moderno esegue decine o centinaia di processi contemporaneamente condividendo spesso un numero limitato di core CPU, nessun processo rimane in esecuzione ininterrottamente dall'inizio alla fine: esso si ferma per leggere file, cede il turno ad altri processi allo scadere del tempo concesso e attende il completamento di operazioni esterne.
+Nella lezione `3.1` abbiamo visto come un processo esegua istruzioni in RAM. Tuttavia, un calcolatore dialoga continuamente con periferiche — tastiere, dischi SSD, schede di rete — che operano a velocità **migliaia o milioni di volte inferiori** rispetto alla CPU.
 
-Per governare questa continua alternanza senza perdere mai il filo, il Sistema Operativo modella il ciclo di vita di ogni processo tramite un insieme finito di **stati** e precise regole di **transizione** dall'uno all'altro. In questa lezione analizzeremo il classico modello a 5 stati, le cause che innescano ogni passaggio e l'estensione con gli stati di sospensione su disco.
+Come evita il processore di restare bloccato ad attendere una periferica lenta, riuscendo comunque a reagire in una frazione di millisecondo quando arriva un dato o si verifica un errore? La risposta è il meccanismo delle **interruzioni (*interrupt*)**. In questa lezione confrontiamo **polling** e interruzioni, classifichiamo le interruzioni hardware e software e analizziamo il ciclo **salvataggio `PC`/`PSW` → Vettore → `ISR` → `IRET`**.
 
 ---
 
 ### Sviluppo dell'Argomento
 
-#### 1. Che cos'è lo stato di un processo?
-Lo **stato** di un processo fotografa l'attività corrente del processo in un preciso istante di tempo. Pensiamo a un ambulatorio medico con un solo dottore (la CPU) e molti pazienti (i processi):
-*   Chi sta compilando la scheda all'accettazione non è ancora in sala d'attesa (**New**).
-*   Chi è seduto in sala d'attesa pronto a essere chiamato dal dottore aspetta il proprio turno (**Ready**).
-*   L'unico paziente seduto dentro lo studio del dottore è attualmente visitato (**Running**).
-*   Se il dottore gli prescrive un esame del sangue in un altro reparto, il paziente esce dallo studio e non può essere rivisitato finché non riceve il referto (**Waiting**).
-*   A visita conclusa e dimissione completata, il paziente esce dall'ambulatorio (**Terminated**).
+#### 1. Il Problema della Sincronizzazione e il Limite del *Polling*
 
-#### 2. Il Modello a 5 Stati
-In quasi tutti i sistemi operativi moderni, la vita di un processo attraversa cinque stati fondamentali:
+Tra la CPU (miliardi di istruzioni al secondo) e le periferiche di I/O (millisecondi) esiste un divario enorme. Il primo approccio storico per coordinarle è stato il **polling** (*attesa attiva* / *busy waiting*):
+*   La CPU esegue un ciclo software che interroga continuamente il registro di stato della periferica per verificare se il dato è pronto.
+*   **Limite strutturale:** Finché il dispositivo è lento o inattivo, la CPU brucia quasi tutta la propria capacità di calcolo controllando a vuoto una condizione falsa, sottraendo tempo a ogni altro processo.
 
-| Stato | Nome italiano | Significato operativo |
-| :--- | :--- | :--- |
-| **New** | Nuovo | Il processo è appena stato richiesto dall'utente o dal sistema; il SO sta creando le sue strutture (PCB) e verificando se c'è spazio in RAM. |
-| **Ready** | Pronto | Il processo risiede in RAM, possiede tutte le risorse necessarie ed è in attesa nella *Ready Queue* che lo scheduler gli assegni la CPU. |
-| **Running** | In esecuzione | Le istruzioni del processo sono fisicamente eseguite dalla CPU. Su un singolo core può esistere **al massimo un processo** in stato Running alla volta. |
-| **Waiting** | In attesa / Bloccato | Il processo non può avanzare sulla CPU perché sta attendendo un evento esterno (completamento di una lettura su disco, arrivo di un pacchetto di rete, pressione di un tasto). |
-| **Terminated** | Terminato | Il processo ha completato l'ultima istruzione (o è stato chiuso per un errore grave); il SO recupera la RAM e rilascia i file aperti. |
+Le **interruzioni** ribaltano la logica in un modello guidato dagli eventi: la CPU lavora a pieno ritmo sui processi attivi e non interroga la periferica; è la periferica stessa, appena pronta, a inviare un segnale elettrico al processore.
 
-<SimulatoreStatiProcesso />
+:::note[Ponte con STA di 2ª]
+Hai già incontrato questa logica su **Arduino** in classe seconda! Con `delay(1000)` il microcontrollore restava fermo in un'attesa bloccante, ignorando i pulsanti premuti nel frattempo; passando a `millis()` (alimentato dal **timer hardware** tramite *interrupt*) la scheda restava sempre reattiva. Nei Sistemi Operativi le interruzioni estendono quel principio a tutte le periferiche.
+:::
 
-#### 3. Le Transizioni di Stato e le loro Cause
-Un processo non passa mai a caso da uno stato all'altro: ogni freccia del diagramma corrisponde a un evento ben preciso gestito dal Sistema Operativo:
+#### 2. Classificazione delle Interruzioni
 
-1.  **New → Ready (*Admission* / Ammissione):** Lo scheduler a lungo termine verifica che la RAM possa ospitare un nuovo processo senza sovraccaricare il sistema, carica il codice in memoria e inserisce il processo nella coda dei pronti.
-2.  **Ready → Running (*Dispatch*):** Lo scheduler a breve termine sceglie il prossimo processo dalla *Ready Queue* e il *dispatcher* gli assegna la CPU.
-3.  **Running → Ready (*Preemption* / Scadenza del Quantum):** Il processo sarebbe ancora capace di calcolare, ma viene interrotto forzatamente dal SO — ad esempio perché è scaduto il suo *time slice* (interrupt del timer) oppure perché è arrivato un processo con priorità più elevata.
-4.  **Running → Waiting (*I/O or Event Wait*):** Il processo esegue una *System Call* per leggere un file, attendere un input da tastiera o sincronizzarsi con un altro processo. Non potendo proseguire senza quel dato, cede volontariamente la CPU ed entra in stato di attesa.
-5.  **Waiting → Ready (*I/O or Event Completion*):** La periferica termina il lavoro e invia un **interrupt hardware** alla CPU. Il SO "risveglia" il processo spostandolo dalla coda di attesa alla coda dei pronti.
-6.  **Running → Terminated (*Exit* / Abort):** Il processo termina normalmente (istruzione di uscita) oppure provoca un'eccezione fatale (es. divisione per zero o violazione di memoria) e viene abbattuto dal SO.
+Un'**interruzione** (*interrupt*) è un segnale che sospende temporaneamente il flusso di istruzioni corrente della CPU per eseguire subito una breve routine dedicata. Esistono due grandi classi:
 
-#### 4. Oltre i 5 Stati: gli Stati Sospesi (*Swapping*)
-Cosa succede se la memoria RAM è piena di processi tutti bloccati in stato *Waiting* (ad esempio in attesa di operazioni lente) e l'utente vuole aprire una nuova applicazione?
-I sistemi operativi introducono due stati aggiuntivi legati allo **swapping** (spostamento temporaneo su disco):
-*   **Blocked / Suspended (Bloccato e Sospeso):** Un processo in stato *Waiting* viene copiato temporaneamente dalla RAM su un'area dedicata del disco fisso (*area di swap*) per liberare spazio in memoria centrale.
-*   **Ready / Suspended (Pronto ma Sospeso):** L'evento di I/O che il processo attendeva si è finalmente concluso, ma il processo si trova ancora parcheggiato sul disco: per poter tornare in *Ready* (e poi in *Running*), il SO dovrà prima ricaricarlo in RAM (*swap-in*).
+*   **A. Interruzioni Hardware (Esterne — Asincrone):**
+    Generate da dispositivi fisici esterni alla CPU tramite linee elettriche di controllo (`INT` / `INTR`).
+    *   *Asincrone:* Giungono in istanti imprevedibili, indipendenti dall'istruzione corrente (pressione di un tasto, pacchetto di rete, fine lettura disco).
+    *   *Timer di sistema:* Impulso hardware periodico indispensabile al SO per scandire il tempo e alternare i processi nel *Time Sharing*.
+    *   *Mascherabili vs **NMI**:* Le interruzioni ordinarie possono essere temporaneamente "mascherate" (rinviate durante tratti critici). Le **NMI** (*Non-Maskable Interrupt*) non possono mai essere ignorate perché segnalano guasti gravissimi (errori RAM o caduta di tensione).
+
+*   **B. Interruzioni Software (Interne — Sincrone):**
+    Generate internamente alla CPU durante l'esecuzione di una specifica istruzione macchina.
+    *   *Sincrone:* Si manifestano sempre esattamente su quella stessa istruzione (ripetendo il programma con gli stessi dati ricompaiono nello stesso punto).
+    *   *Eccezioni:* Errori rilevati dall'ALU o dall'Unità di Controllo (divisione per zero, codice operativo illegale, violazione di memoria).
+    *   *System Call / Trap:* Istruzioni intenzionali (`INT`, `SYSCALL`) con cui un processo in *User Mode* chiede un servizio al Kernel, passando in modo controllato in *Kernel Mode* (`2.2`).
+
+<ClassificazioneInterruzioni />
+
+#### 3. Il Ciclo Hardware-Software di Gestione (Vettore, ISR, `IRET`)
+
+Per gestire un evento senza perdere dati del processo interrotto, CPU e Sistema Operativo seguono **5 fasi rigorose**:
+
+1.  **Riconoscimento della richiesta:** La CPU non spezza mai un'istruzione a metà: completa sempre la fase di *Execute* e, prima del *Fetch* successivo, campiona le linee di interruzione. Se accetta la richiesta, invia sul bus il segnale di conferma `INTA` (*Interrupt Acknowledge*).
+2.  **Salvataggio automatico del contesto minimo (Hardware):** L'hardware deposita subito sullo **stack di sistema**:
+    *   il **Program Counter (`PC`)**, cioè l'indirizzo dell'istruzione successiva da cui riprendere;
+    *   la **PSW** (*Program Status Word*), contenente i flag dell'ALU e i bit di modalità operativa.
+3.  **Lookup nel Vettore delle Interruzioni:** Usando il codice identificativo dell'interruzione come indice, la CPU consulta il **Vettore delle Interruzioni** (tabella a indirizzo fisso in RAM) per ricavare l'indirizzo iniziale del gestore corrispondente.
+4.  **Esecuzione della Routine di Servizio (`ISR`):** La CPU carica tale indirizzo nel `PC` ed esegue la **ISR** (*Interrupt Service Routine*), che salva eventuali registri generali usati, serve la periferica (es. legge il codice del tasto e lo deposita nel buffer del SO) e ripristina i registri generali.
+5.  **Rientro trasparente (`IRET`):** L'istruzione finale **`IRET`** (*Interrupt Return*) estrae (*pop*) dallo stack `PSW` e `PC` originari. Il processo interrotto riprende esattamente dal punto sospeso, in modo del tutto trasparente.
+
+<CicloGestioneInterruzione />
+
+*Esempio rapido:* Mentre la CPU esegue un calcolo matematico, l'utente preme un tasto → l'ALU completa la somma corrente → la CPU rileva `INT`, salva `PC` e `PSW` sullo stack, consulta il Vettore e lancia la ISR tastiera → la ISR copia il carattere nel buffer del SO → `IRET` ripristina `PSW` e `PC` e il calcolo riparte intatto.
 
 :::tip[Idea chiave]
-La distinzione fondamentale è tra **Ready** (al processo manca *solo* la CPU) e **Waiting** (il processo non potrebbe usare la CPU neppure se fosse libera, perché gli manca un dato o un evento esterno).
+Le **interruzioni** eliminano lo spreco del *polling* trasformando il computer in un sistema guidato dagli eventi. Il ciclo salvavita è sempre: **fine Execute → salva `PC`/`PSW` → Vettore → `ISR` → `IRET`**.
 :::
 
 :::caution[Errore tipico in verifica]
-Nel diagramma a 5 stati **NON esiste mai una freccia diretta da `Waiting` a `Running`**! Quando un'operazione di I/O finisce, la CPU è probabilmente già occupata da un altro processo: il processo appena sbloccato deve quindi passare **sempre** per **`Ready`** e aspettare il proprio turno in coda!
+Non confondere le interruzioni **asincrone** (esterne/hardware: tastiera, disco, timer, istante imprevedibile) con quelle **sincrone** (interne/software: divisione per zero o *System Call*, causate direttamente dall'istruzione corrente)!
 :::
 
 ### Mettiti alla prova (Domande Flash)
 
 <details>
-  <summary><strong>1. Domanda rapida:</strong> Su un processore con un solo core, quanti processi possono trovarsi contemporaneamente nello stato <code>Running</code> e quanti nello stato <code>Ready</code>?</summary>
-  <p>Al massimo <strong>uno</strong> nello stato <code>Running</code> (un solo processo usa il core in un dato istante), mentre nello stato <code>Ready</code> possono esserci contemporaneamente <strong>molti processi</strong> in attesa nella Ready Queue.</p>
+  <summary><strong>1. Domanda rapida:</strong> Perché il <em>polling</em> è inefficiente rispetto alle interruzioni?</summary>
+  <p>Perché obbliga la CPU a un'attesa attiva sprecando cicli di clock a interrogare periferiche lente; con le <strong>interruzioni</strong> la CPU svolge altro lavoro finché non viene avvisata dalla periferica.</p>
 </details>
 
 <details>
-  <summary><strong>2. Vero o Falso:</strong> La transizione <code>Running → Ready</code> avviene quando il processo chiede di leggere un file dal disco.</summary>
-  <p><strong>Falso.</strong> Una richiesta di lettura da disco blocca il processo portandolo in <code>Waiting</code> (<code>Running → Waiting</code>). La transizione <code>Running → Ready</code> avviene invece per scadenza del quanto di tempo o arrivo di un processo a priorità maggiore.</p>
+  <summary><strong>2. Domanda rapida:</strong> Quali due registri vengono salvati automaticamente dall'hardware prima di saltare alla ISR, e quale istruzione li ripristina?</summary>
+  <p>Il <strong>Program Counter (PC)</strong> e la <strong>PSW</strong>; al termine della ISR vengono ripristinati dallo stack dall'istruzione <strong><code>IRET</code></strong>.</p>
 </details>
 
 <details>
-  <summary><strong>3. Applicazione:</strong> Un processo era in stato <code>Waiting</code> in attesa di un pacchetto di rete. La scheda di rete riceve il pacchetto e invia un interrupt: in quale stato si sposta immediatamente il processo?</summary>
-  <p>Si sposta nello stato <strong><code>Ready</code></strong> (mai direttamente in <code>Running</code>), dove attenderà che lo scheduler gli riassegni la CPU.</p>
+  <summary><strong>3. Vero o Falso:</strong> La CPU interrompe un'istruzione macchina esattamente a metà della fase di <em>Execute</em> appena arriva un segnale su <code>INT</code>.</summary>
+  <p><strong>Falso.</strong> Completa sempre l'istruzione in corso e campiona le linee di interruzione al termine di <em>Execute</em>, prima del <em>Fetch</em> successivo.</p>
 </details>
 
 ---
 
 ### Sintesi
 
-*   **Ciclo di vita a 5 stati:** Ogni processo evolve tra gli stati **New**, **Ready**, **Running**, **Waiting** e **Terminated**.
-*   **Unicità dell'esecuzione:** Su una CPU single-core esiste al massimo un processo *Running* per volta, mentre decine di processi possono essere contemporaneamente *Ready* o *Waiting*.
-*   **Transizioni controllate:** La transizione *Running → Ready* è dovuta a interruzione forzata (timer/priorità), mentre *Running → Waiting* nasce dall'attesa di un evento o di un'operazione di I/O.
-*   **Nessun salto diretto:** Al termine dell'I/O un processo passa sempre da *Waiting* a *Ready*, mai direttamente a *Running*.
-*   **Sospensione (Swapping):** Quando la RAM scarseggia, i processi bloccati possono essere parcheggiati temporaneamente su disco (*Suspended*) per liberare memoria centrale.
+*   **Superamento del polling:** Le interruzioni eliminano l'attesa attiva e permettono un'esecuzione guidata dagli eventi.
+*   **Hardware vs Software:** Le interruzioni hardware sono *asincrone* (periferiche, timer, NMI non mascherabili); quelle software sono *sincrone* (eccezioni e *System Call*).
+*   **Ciclo in 5 fasi:** Riconoscimento a fine *Execute* (`INTA`) → salvataggio `PC`/`PSW` sullo stack → **Vettore delle Interruzioni** → **ISR** → rientro trasparente con **`IRET`**.
 
 ---
 
 ### Glossario
 
-*   **Stato del processo:** Condizione operativa corrente di un processo in un determinato istante del suo ciclo di vita.
-*   **Ready (Pronto):** Stato di un processo caricato in RAM e idoneo all'esecuzione, in attesa che gli venga assegnata la CPU.
-*   **Running (In esecuzione):** Stato del processo le cui istruzioni sono attualmente elaborate dalla CPU.
-*   **Waiting / Blocked (In attesa):** Stato di un processo momentaneamente impossibilitato a proseguire finché non si verifica un evento esterno (es. completamento I/O).
-*   **Dispatch:** Operazione con cui il Sistema Operativo assegna la CPU a un processo selezionato dalla coda dei pronti (transizione *Ready → Running*).
-*   **Swapping:** Tecnica con cui il SO trasferisce temporaneamente un processo dalla RAM al disco (*swap-out*) e viceversa (*swap-in*) per gestire la scarsità di memoria centrale.
+*   **Polling (Attesa attiva):** Controllo ciclico via software dello stato di una periferica che spreca cicli di CPU finché il dispositivo non è pronto.
+*   **Interruzione (*Interrupt*):** Segnale hardware o software che sospende temporaneamente il processo corrente per eseguire una routine di gestione.
+*   **Asincrono / Sincrono:** Evento indipendente dall'istruzione in corso (interrupt hardware) vs evento causato esattamente dall'istruzione corrente (eccezione/trap).
+*   **NMI (*Non-Maskable Interrupt*):** Interruzione hardware di massima priorità non disabilitabile (guasti gravi o caduta di tensione).
+*   **PSW (*Program Status Word*):** Registro di stato della CPU contenente flag dell'ALU, modalità operativa e abilitazione interruzioni.
+*   **Vettore delle Interruzioni:** Tabella in RAM che mappa ogni codice di interruzione all'indirizzo iniziale della sua ISR.
+*   **ISR (*Interrupt Service Routine*):** Routine software del SO che gestisce e risolve uno specifico evento di interruzione.
+*   **IRET (*Interrupt Return*):** Istruzione conclusiva della ISR che ripristina `PSW` e `PC` dallo stack restituendo il controllo al programma sospeso.

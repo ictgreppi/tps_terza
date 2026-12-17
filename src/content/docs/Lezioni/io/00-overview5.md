@@ -20,6 +20,6 @@ In questa unità esploriamo **come il Sistema Operativo controlla e rende effici
 | **5.3** | Dischi Magnetici e Scheduling | Piatti, tracce, cilindri, settori, seek/rotational/transfer time, FCFS, SSTF, SCAN, C-SCAN |
 | **5.4** | I Dischi RAID | Ridondanza, striping, mirroring, parità distribuita, RAID 0, 1, 5, 6, 10 e fault tolerance |
 
-:::tip[Collegamento con il Laboratorio]
-Gli esercizi svolti su scheduling della testina del disco e calcolo della capacità utile RAID sono raccolti nella sezione dedicata `🧪 Laboratorio & Esercizi`.
+:::tip[Esercitazioni Guidate del Modulo 5]
+Allenati su DMA, scheduling della testina del disco (FCFS, SSTF, SCAN, C-SCAN) e dimensionamento RAID nel sottomodulo [🧪 Esercitazioni Modulo 5](/tps_terza/lezioni/io/lab/01-esercizi-io/).
 :::

@@ -13,7 +13,7 @@ Nella lezione precedente abbiamo scoperto come normalizzare un numero in base 2,
 ### Sviluppo dell'Argomento
 
 #### 1. I formati dello Standard IEEE 754
-Lo standard di riferimento per l'aritmetica in virgola mobile si chiama IEEE 754 (aggiornato nel 2008). Per i numeri binari, lo standard definisce tre formati principali che si differenziano per lo spazio occupato in memoria:
+Lo standard di riferimento per l'aritmetica in virgola mobile si chiama IEEE 754 (nato nel 1985 e aggiornato nel 2008 e nel 2019). Per i numeri binari, lo standard definisce tre formati principali che si differenziano per lo spazio occupato in memoria:
 
 | Formato | Bit totali | Segno | Esponente | Mantissa | Bias |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -62,6 +62,10 @@ Due sviste frequentissime negli esercizi IEEE 754:
 2. Dimenticare di rimettere l'**`1,` iniziale (bit nascosto)** davanti ai bit della mantissa prima di convertire in decimale!
 :::
 
+:::tip[Allenati su carta]
+Metti alla prova codifica e decodifica IEEE 754, conversioni e complemento a 2 nelle [Esercitazioni guidate del Modulo 1](/tps_terza/lezioni/codifica/lab/01-esercizi-codifica/).
+:::
+
 ### Mettiti alla prova (Domande Flash)
 
 <details>
@@ -91,7 +95,7 @@ Due sviste frequentissime negli esercizi IEEE 754:
 ---
 
 ### Glossario
-*   **Standard IEEE 754:** Standard internazionale del 2008 che regola l'aritmetica e la rappresentazione dei numeri in virgola mobile nei sistemi informatici.
+*   **Standard IEEE 754:** Standard internazionale (nato nel 1985 e aggiornato nel 2008 e nel 2019) che regola l'aritmetica e la rappresentazione dei numeri in virgola mobile nei sistemi informatici.
 *   **Bit nascosto:** Tecnica che omette la memorizzazione della cifra intera (sempre 1) in un numero binario normalizzato, guadagnando un bit di precisione.
 *   **Bias (Polarizzazione):** Costante (es. 127 nella singola precisione) aggiunta all'esponente reale per far sì che il campo esponente in memoria contenga sempre valori positivi.
 *   **NaN (Not a Number):** Configurazione speciale di bit usata per rappresentare il risultato di un'operazione matematica indefinita o non valida.

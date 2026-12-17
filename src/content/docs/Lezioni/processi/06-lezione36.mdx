@@ -1,100 +1,104 @@
 ---
-title: "3.6 Algoritmi di schedulazione della CPU"
-description: "Confronto teorico e diagrammi di Gantt degli algoritmi di scheduling: FCFS, SJF/SRTF, Priorità (starvation e aging), Round Robin e Code Multilivello."
+title: "3.6 Schedulazione dei processi e criteri di valutazione"
+description: "Scheduler a lungo, medio e breve termine, Dispatcher, politiche preemptive vs non-preemptive e metriche prestazionali di valutazione."
 ---
-import SimulatoreSchedulingCPU from '/src/components/interattivi/SimulatoreSchedulingCPU.astro';
+import LivelliSchedulerCode from '/src/components/diagrammi/LivelliSchedulerCode.astro';
 
 ### Introduzione
 
-Ora che conosciamo i livelli di scheduler e le metriche di valutazione (*Waiting Time*, *Turnaround Time*, *Response Time*), possiamo rispondere alla domanda pratica più importante del Modulo 3: **con quali regole concrete lo scheduler sceglie il prossimo processo dalla Ready Queue?**
+Nei sistemi multiprogrammati ci sono quasi sempre più processi pronti nella *Ready Queue* rispetto ai core CPU fisicamente disponibili. Ogni pochi millisecondi il Sistema Operativo deve prendere una decisione fondamentale: **a quale processo pronto conviene dare la CPU adesso?**
 
-Nel corso della storia dei Sistemi Operativi sono stati progettati diversi algoritmi, ciascuno con pregi precisi e difetti caratteristici (come il *convoy effect* o la *starvation*). In questa lezione studieremo i cinque approcci classici — **FCFS**, **SJF/SRTF**, **Priorità**, **Round Robin** e **Code Multilivello** — osservandoli in azione attraverso i **diagrammi di Gantt**.
+Questa attività decisionale si chiama **schedulazione (scheduling)** ed è affidata a moduli specializzati del Kernel chiamati **scheduler**. Prima di analizzare i singoli algoritmi nella prossima lezione (`3.7`), dobbiamo capire come collaborano i diversi livelli di scheduler, cosa distingue una politica *preemptive* da una *non-preemptive* e quali metriche matematiche usiamo per giudicare se uno scheduler sta lavorando bene o male.
 
 ---
 
 ### Sviluppo dell'Argomento
 
-#### 1. FCFS — First-Come, First-Served
-È l'algoritmo più semplice e intuitivo: funziona esattamente come la fila alla cassa del supermercato (coda **FIFO**, *First-In, First-Out*). Il primo processo che arriva nella *Ready Queue* ottiene la CPU e la mantiene fino al termine del suo *CPU burst* (è quindi **non-preemptive**).
-*   **Pregi:** Facilissimo da implementare, nessun processo resta bloccato per sempre.
-*   **Difetto principale — *Convoy Effect* (Effetto convoglio):** Se davanti alla coda arriva un processo lunghissimo *CPU-bound* (es. un carrello pieno fino all'orlo al supermercato), tutti i processi brevi *I/O-bound* dietro di lui (persone con una sola bottiglia d'acqua) restano fermi ad aspettare, facendo schizzare alle stelle il *Waiting Time* medio!
+#### 1. I Tre Livelli di Scheduler
+Il Sistema Operativo non decide tutto in un solo punto, ma suddivide il controllo dei processi su tre orizzonti temporali distinti:
 
-#### 2. SJF (Shortest Job First) e SRTF (Shortest Remaining Time First)
-Per eliminare il *convoy effect*, l'algoritmo **SJF** assegna la CPU al processo pronto che possiede il **CPU burst più breve**.
-*   Esiste in due varianti:
-    *   **SJF non-preemptive:** Una volta avviato, il processo finisce il suo burst anche se nel frattempo arriva un lavoro più breve.
-    *   **SRTF (*Shortest Remaining Time First*, versione preemptive):** Se arriva in coda un processo con tempo rimanente inferiore a quello che resta al processo in esecuzione, il SO interrompe subito quello in corso e dà la CPU al nuovo arrivato.
-*   **Pregio matematico:** È dimostrato che SJF garantisce il **tempo medio di attesa (WT) minimo assoluto**!
-*   **Limite reale:** Nella realtà il Sistema Operativo **non può conoscere in anticipo** l'esatta durata futura di un programma! Deve quindi *stimarla* basandosi sul comportamento passato (media esponenziale dei burst precedenti). Inoltre, processi molto lunghi rischiano di attendere indefinitamente se continuano ad arrivare processi brevissimi.
+1.  **Scheduler a Lungo Termine (*Job Scheduler*):** Decide quali nuovi programmi presenti su disco possono essere caricati in RAM ed entrare nella *Ready Queue*. Controlla quindi il **grado di multiprogrammazione** e cerca di mantenere in memoria un buon equilibrio tra processi *CPU-bound* (calcolatori) e processi *I/O-bound* (interattivi). Interviene raramente (ogni secondi o minuti).
+2.  **Scheduler a Medio Termine (*Swapper*):** Interviene quando la RAM è sovraccarica o troppi processi competono per la memoria. Rimuove temporaneamente alcuni processi dalla RAM spostandoli su disco (*swap-out*) e li ricarica in seguito (*swap-in*) per migliorare le prestazioni complessive.
+3.  **Scheduler a Breve Termine (*CPU Scheduler*):** È il cuore della schedulazione. Seleziona uno tra i processi pronti in *Ready Queue* a cui assegnare subito la CPU. Interviene **continuamente** (anche decine o centinaia di volte al secondo!) e per questo deve essere estremamente semplice e velocissimo.
 
-#### 3. Scheduling a Priorità (*Starvation* e *Aging*)
-A ogni processo viene associato un numero intero che rappresenta la sua **priorità** (attenzione: per convenzione in molti testi e sistemi il numero più basso, come `1`, indica la priorità più alta!). Lo scheduler assegna sempre la CPU al processo pronto con priorità maggiore (può essere sia *preemptive* sia *non-preemptive*).
-*   **Problema critico — *Starvation* (Attesa indefinita / "Morte per fame"):** Se nel sistema continuano ad arrivare processi ad alta priorità, un processo a bassa priorità potrebbe non ricevere **mai** la CPU!
-*   **Soluzione — *Aging* (Invecchiamento):** Il Sistema Operativo aumenta gradualmente la priorità di un processo man mano che trascorre tempo in attesa nella *Ready Queue*. Così anche il processo nato con la priorità più bassa prima o poi raggiungerà la cima e verrà eseguito.
+#### 2. Il Dispatcher e la Latenza di Dispatch
+Mentre lo *scheduler a breve termine* **sceglie** il processo vincente, il **Dispatcher** è il componente che **esegue operativamente** il passaggio di consegne compiendo tre azioni:
+*   Esegue il *Context Switch* (salva il vecchio PCB e carica il nuovo).
+*   Commuta la CPU dalla Modalità Riservata alla Modalità Utente.
+*   Salta all'indirizzo esatto del Program Counter del nuovo processo per riprenderne l'esecuzione.
 
-#### 4. Round Robin (RR) — Il re del Time Sharing
-Progettato specificamente per i sistemi interattivi (*time sharing*), il **Round Robin** combina la semplicità della coda circolare FIFO con la **prelazione temporizzata**.
-*   Viene fissato un piccolo intervallo di tempo chiamato **Time Quantum (`q`)** (tipicamente 10–100 ms).
-*   Ogni processo in testa alla *Ready Queue* riceve la CPU per al massimo `q` millisecondi: se termina prima cede subito la CPU; se invece non ha finito allo scadere del timer viene interrotto e rimesso in fondo alla coda.
-*   **La scelta delicata del Quantum `q`:**
-    *   Se `q` è **troppo grande**, Round Robin degenera in un semplice **FCFS** (perdendo l'interattività).
-    *   Se `q` è **troppo piccolo**, il numero di *Context Switch* esplode e la CPU spreca gran parte del tempo in puro **overhead**.
+Il tempo impiegato dal dispatcher per fermare un processo e far partire l'altro si chiama **Dispatch Latency** (latenza di dispatch) e deve essere il più breve possibile.
 
-<SimulatoreSchedulingCPU />
+<LivelliSchedulerCode />
 
-#### 5. Code Multilivello (*Multilevel Queue*) e Tabella Comparativa
-I Sistemi Operativi reali (Windows, Linux, macOS) combinano i vantaggi degli algoritmi precedenti tramite le **Code Multilivello**: dividono i processi in classi distinte (es. processi di sistema urgenti, processi interattivi, processi batch in background), ciascuna con una propria coda e un proprio algoritmo interno (es. *Round Robin* per i processi interattivi, *FCFS* per quelli batch), e spesso permettono ai processi di spostarsi da una coda all'altra in base al loro comportamento (*Multilevel Feedback Queue*).
+#### 3. Politiche Preemptive vs Non-Preemptive
+Quando scatta una decisione di scheduling della CPU? Esistono quattro circostanze tipiche:
+1. Un processo passa da *Running* a *Waiting* (richiesta I/O).
+2. Un processo passa da *Running* a *Terminated* (fine esecuzione).
+3. Un processo passa da *Running* a *Ready* (es. scadenza del *time slice* del timer).
+4. Un processo passa da *Waiting* a *Ready* (es. completamento I/O di un processo a priorità più alta).
 
-| Algoritmo | Prelazione | Pregio principale | Difetto / Rischio |
-| :--- | :---: | :--- | :--- |
-| **FCFS** | No | Semplicissimo, nessuna starvation | *Convoy effect*, alto WT medio |
-| **SJF / SRTF** | No / Sì | Minimo *Waiting Time* medio teorico | Durata futura ignota, rischio starvation per job lunghi |
-| **Priorità** | No / Sì | Rispetta l'urgenza dei processi critici | **Starvation** (risolta con **Aging**) |
-| **Round Robin** | Sì | Equo, ottimo **Response Time** | Prestazioni molto sensibili alla scelta del quantum `q` |
-| **Code Multilivello** | Sì | Flessibile, usato nei SO moderni | Maggiore complessità di configurazione |
+Da questi quattro casi nasce una distinzione fondamentale:
+*   **Scheduling Non-Preemptive (Cooperativo / Senza prelazione):** Lo scheduler interviene **solo nei casi 1 e 2**. Una volta ottenuta la CPU, il processo la tiene finché non termina o non si ferma volontariamente per I/O. È semplice, ma inadatto ai sistemi interattivi moderni (un programma CPU-bound può bloccare gli altri).
+*   **Scheduling Preemptive (Con prelazione):** Lo scheduler può intervenire in **tutti e 4 i casi**, sottraendo forzatamente la CPU a un processo ancora in esecuzione (es. allo scadere del quantum o all'arrivo di un processo più urgente). Garantisce reattività, ma richiede un'attenta sincronizzazione per evitare incongruenze nei dati condivisi.
+
+#### 4. I Criteri (Metriche) di Valutazione dello Scheduling
+Come stabiliamo se un algoritmo di scheduling è migliore di un altro? Si misurano cinque parametri principali:
+
+| Metrica | Definizione | Obiettivo |
+| :--- | :--- | :---: |
+| **Utilizzo della CPU** | Percentuale di tempo in cui la CPU esegue lavoro utile (0% – 100%). | **Massimizzare** |
+| **Throughput** | Numero di processi completati nell'unità di tempo (es. processi al secondo). | **Massimizzare** |
+| **Turnaround Time (TT)** | Tempo totale trascorso dall'arrivo del processo nel sistema al suo completamento (`Fine − Arrivo`). | **Minimizzare** |
+| **Waiting Time (WT)** | Somma di tutto il tempo che il processo trascorre in attesa nella *Ready Queue* (`TT − CPU Burst`). | **Minimizzare** |
+| **Response Time (RT)** | Tempo che intercorre tra la sottomissione di una richiesta e la **prima risposta** prodotta (cruciale per sistemi interattivi!). | **Minimizzare** |
+
+*Nota importante:* Un singolo algoritmo non riesce quasi mai a ottimizzare tutte e cinque le metriche contemporaneamente! Ad esempio, un server di calcolo batch preferisce massimizzare il *Throughput*, mentre il sistema operativo di uno smartphone o PC privilegia la minimizzazione del *Response Time* per sembrare sempre fluido all'utente.
 
 :::tip[Idea chiave]
-Non esiste un algoritmo perfetto per tutto: **SJF** minimizza l'attesa media (ma richiede di conoscere la durata), **Round Robin** garantisce reattività a tutti gli utenti, e **Priorità + Aging** protegge i compiti urgenti evitando la *starvation*.
+Lo **scheduler a breve termine** decide *chi* prende la CPU, il **dispatcher** gliela consegna fisicamente. Nei sistemi interattivi moderni la schedulazione è sempre **preemptive** per ottimizzare il **Response Time**!
 :::
 
 :::caution[Errore tipico in verifica]
-Nel calcolo del **Waiting Time** con **Round Robin**, attenzione a non prendere solo l'istante di primo avvio! Poiché un processo viene interrotto e ripreso più volte, la formula sicura e infallibile è sempre: **`WT = Turnaround Time − CPU Burst`** (dove `TT = Istante di completamento finale − Istante di arrivo`).
+Non confondere **Turnaround Time** e **Waiting Time**!
+* Il **Turnaround Time (TT)** include *tutto* (tempo di attesa + tempo di esecuzione effettiva sulla CPU: `Fine − Arrivo`).
+* Il **Waiting Time (WT)** conta **solo** il tempo passato fermo ad aspettare nella *Ready Queue* (`TT − CPU Burst`).
 :::
 
 ### Mettiti alla prova (Domande Flash)
 
 <details>
-  <summary><strong>1. Domanda rapida:</strong> Che cos'è il <em>convoy effect</em> e in quale algoritmo si manifesta tipicamente?</summary>
-  <p>Si manifesta in <strong>FCFS</strong> quando un processo molto lungo occupa per primo la CPU, costringendo tutti i processi brevi arrivati dopo a restare bloccati in fila dietro di lui.</p>
+  <summary><strong>1. Domanda rapida:</strong> Quale dei tre livelli di scheduler viene eseguito più frequentemente (ogni pochi millisecondi) e quale controlla invece il grado di multiprogrammazione?</summary>
+  <p>Lo <strong>scheduler a breve termine (CPU scheduler)</strong> gira ogni pochi millisecondi; lo <strong>scheduler a lungo termine</strong> controlla il grado di multiprogrammazione decidendo quali job ammettere in RAM.</p>
 </details>
 
 <details>
-  <summary><strong>2. Domanda rapida:</strong> Cos'è la <em>starvation</em> nello scheduling a priorità e con quale tecnica viene risolta?</summary>
-  <p>La <strong>starvation</strong> è l'attesa indefinita di un processo a bassa priorità continuamente scavalcato da processi più urgenti; si risolve con l'<strong>aging</strong> (aumentare gradualmente la priorità del processo man mano che invecchia in coda).</p>
+  <summary><strong>2. Vero o Falso:</strong> In uno scheduling di tipo <em>non-preemptive</em> il Sistema Operativo può interrompere forzatamente un processo allo scadere del suo quanto di tempo.</summary>
+  <p><strong>Falso.</strong> L'interruzione forzata allo scadere del quantum è la caratteristica tipica dello scheduling <strong>preemptive</strong> (con prelazione).</p>
 </details>
 
 <details>
-  <summary><strong>3. Vero o Falso:</strong> In Round Robin, scegliere un quanto di tempo <code>q</code> enormemente grande fa comportare l'algoritmo esattamente come FCFS.</summary>
-  <p><strong>Vero.</strong> Se <code>q</code> è più grande del CPU burst di tutti i processi, nessuno viene mai interrotto dal timer e ogni processo finisce in ordine di arrivo (FCFS).</p>
+  <summary><strong>3. Applicazione:</strong> Un processo arriva all'istante <code>t = 2 ms</code>, richiede <code>5 ms</code> di CPU e termina all'istante <code>t = 11 ms</code>. Quanto valgono il suo Turnaround Time (TT) e il suo Waiting Time (WT)?</summary>
+  <p><strong>TT</strong> = Fine − Arrivo = 11 − 2 = <strong>9 ms</strong>. <strong>WT</strong> = TT − CPU Burst = 9 − 5 = <strong>4 ms</strong> di attesa in coda.</p>
 </details>
 
 ---
 
 ### Sintesi
 
-*   **FCFS:** Semplice coda FIFO non-preemptive, penalizzata dal *convoy effect*.
-*   **SJF / SRTF:** Ottimali per il tempo di attesa medio, ma nella pratica richiedono di stimare la durata futura dei burst.
-*   **Priorità:** Favorisce i processi più urgenti ma espone alla *starvation*, contrastata tramite *aging*.
-*   **Round Robin:** Assegna a turno un *time quantum* `q` fisso, offrendo un eccellente *Response Time* se `q` è ben calibrato rispetto all'overhead di Context Switch.
-*   **Code Multilivello:** Architettura adottata nei SO moderni per classificare e schedulare insieme processi interattivi e processi in background.
+*   **Tre livelli di scheduler:** *Lungo termine* (ammissione in RAM), *Medio termine* (swapping RAM ↔ Disco) e *Breve termine* (scelta rapida del processo per la CPU).
+*   **Dispatcher:** Modulo che attua la scelta dello scheduler effettuando il Context Switch e passando in modalità utente.
+*   **Preemptive vs Non-Preemptive:** La prelazione consente al SO di revocare la CPU a un processo in corso per garantire reattività ed equità.
+*   **Metriche di valutazione:** Si cerca di massimizzare *Utilizzo CPU* e *Throughput* e di minimizzare *Turnaround Time*, *Waiting Time* e *Response Time*.
 
 ---
 
 ### Glossario
 
-*   **Diagramma di Gantt:** Rappresentazione grafica su linea temporale che mostra in quale intervallo di tempo ciascun processo occupa la CPU.
-*   **CPU Burst:** Durata continua di utilizzo della CPU richiesta da un processo prima di terminare o fermarsi per un'operazione di I/O.
-*   **Convoy Effect:** Rallentamento generale in FCFS dovuto a molti processi brevi bloccati dietro un singolo processo lungo.
-*   **Starvation:** Condizione anomala in cui un processo pronto non riesce mai a ottenere la CPU perché continuamente scavalcato da altri.
-*   **Aging:** Tecnica anti-starvation che incrementa progressivamente la priorità di un processo in funzione del tempo trascorso in attesa.
-*   **Time Quantum (`q`):** Intervallo massimo di CPU concesso consecutivamente a un processo nell'algoritmo Round Robin.
+*   **Scheduler a breve termine (CPU Scheduler):** Componente del SO che seleziona dalla *Ready Queue* il prossimo processo da mandare sulla CPU.
+*   **Dispatcher:** Modulo del Kernel che effettua fisicamente il cambio di contesto e cede il controllo della CPU al processo scelto dallo scheduler.
+*   **Preemptive (Con prelazione):** Politica di scheduling in cui il SO può sospendere forzatamente un processo *Running* prima che termini o richieda I/O.
+*   **Throughput:** Quantità di processi portati a termine dal sistema nell'unità di tempo.
+*   **Turnaround Time (TT):** Intervallo di tempo complessivo tra l'ingresso di un processo nel sistema e la sua terminazione.
+*   **Waiting Time (WT):** Tempo totale che un processo trascorre in attesa nella *Ready Queue* prima di completare la propria esecuzione.
+*   **Response Time (RT):** Intervallo tra l'invio di una richiesta e il primo istante in cui il processo produce una risposta all'utente.

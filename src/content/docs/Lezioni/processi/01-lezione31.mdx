@@ -1,154 +1,103 @@
 ---
-title: "3.1 Processi e Interruzioni"
-description: "Distinzione tra programma e processo, struttura in memoria del processo, superamento del polling, classificazione delle interruzioni e ciclo ISR/IRET."
+title: "3.1 Programma, Processo e Struttura in Memoria"
+description: "Distinzione tra programma statico e processo dinamico, relazione uno-a-molti, segmenti di memoria (Testo, Dati, Heap, Stack) e risorse di un processo."
 ---
 import StrutturaProcessoMemoria from '/src/components/diagrammi/StrutturaProcessoMemoria.astro';
-import ClassificazioneInterruzioni from '/src/components/diagrammi/ClassificazioneInterruzioni.astro';
-import CicloGestioneInterruzione from '/src/components/diagrammi/CicloGestioneInterruzione.astro';
 
 ### Introduzione
 
-Nello studio dei sistemi operativi e dell'architettura dei calcolatori, il funzionamento armonico dell'intero sistema si fonda su due elementi essenziali: la gestione dell'attività dei programmi in memoria e la capacità della CPU di reagire prontamente a eventi interni ed esterni. Fino a quando un programma rimane memorizzato su un disco, esso non è altro che una collezione inerte di bit; per produrre risultati concreti, deve essere prelevato, collocato nella memoria centrale e attivato sotto forma di **processo**. Contemporaneamente, un calcolatore moderno non può permettersi di sprecare tempo prezioso nell'attesa continua dei dispositivi periferici, che operano a velocità enormemente inferiori rispetto al processore. Per risolvere questa asincronia e gestire in tempo reale sia le richieste di servizio sia le situazioni anomale, l'hardware e il sistema operativo integrano il meccanismo delle **interruzioni** (*interrupt*). In questa lezione analizziamo in dettaglio la natura del processo, la distinzione tra entità statica e dinamica, le categorie di interruzioni e il preciso ciclo operativo con cui il processore le rileva, le gestisce e ritorna all'esecuzione originaria senza corruzione di dati.
+Nel Modulo 2 abbiamo visto come l'architettura di Von Neumann (`2.7`) e la gerarchia delle memorie (`2.8`) trasferiscano i programmi dal disco alla RAM per eseguirli. Finché un programma resta salvato su disco o SSD, però, è soltanto un file inerte di bit che non consuma CPU né memoria centrale.
+
+Nel momento in cui il Sistema Operativo lo carica in RAM e lo avvia, quel file diventa un'entità attiva chiamata **processo**. In questa prima lezione del Modulo 3 distinguiamo con rigore **programma** e **processo**, analizziamo la relazione *uno a molti* che li lega ed esploriamo come lo spazio di memoria di un processo si articola in quattro sezioni: **Testo**, **Dati**, **Heap** e **Stack**.
 
 ---
 
 ### Sviluppo dell'Argomento
 
-#### 1. Dal Programma al Processo: la distinzione tra statico e dinamico
-Per comprendere l'organizzazione del lavoro all'interno di un elaboratore elettronico, il primo passo fondamentale consiste nel distinguere con precisione due concetti che nel linguaggio comune vengono spesso confusi:
+#### 1. Dal Programma al Processo: Statico vs Dinamico
 
-*   **Il Programma (Entità statica e passiva):** È un testo scritto in un linguaggio di programmazione e successivamente compilato o assemblato in codice macchina. Risiede stabilmente su una memoria di massa (disco fisso, SSD, memoria flash) sotto forma di file eseguibile. Il programma è "passivo" perché non compie alcuna azione autonoma: è semplicemente una sequenza ordinata di istruzioni codificate e di dati iniziali che occupa spazio di archiviazione ma non consuma cicli di calcolo del processore né spazio nella memoria operativa.
-*   **Il Processo (Entità dinamica e attiva):** È l'istanza operativa di un programma nel momento in cui viene caricato nella memoria centrale (RAM) e la CPU inizia a eseguirne le istruzioni. Il processo è "attivo" perché evolve nel tempo: legge e modifica dati, richiede risorse al sistema operativo, avanza lungo le proprie istruzioni e modifica lo stato interno dei registri della CPU.
+Nei Sistemi Operativi "programma" e "processo" indicano due concetti nettamente distinti:
 
-Tra programma e processo esiste una relazione di tipo "uno a molti": un singolo programma memorizzato su disco può essere alla base di più processi contemporaneamente attivi.
+*   **Il Programma (Entità statica e passiva):** È un file eseguibile contenente istruzioni macchina e dati iniziali, memorizzato stabilmente su disco fisso o SSD. È *passivo* perché non compie alcuna azione autonoma: finché nessuno lo avvia occupa solo spazio di archiviazione e non impegna né CPU né RAM.
+*   **Il Processo (Entità dinamica e attiva):** È un **programma in esecuzione** caricato in memoria centrale (RAM), corredato dallo stato corrente dei registri della CPU (a partire dal *Program Counter*), dai dati di lavoro e dalle risorse assegnate dal Sistema Operativo. È *attivo* perché evolve nel tempo: legge input, aggiorna variabili e invoca *System Call*.
 
-*Esempio didattico:* Se all'interno di un'aula informatica tre studenti aprono contemporaneamente lo stesso ambiente di sviluppo software o lo stesso browser Web, il file eseguibile presente sul disco del computer è unico, ma il sistema operativo crea in memoria tre processi del tutto distinti e indipendenti. Ciascuno di essi possiede i propri dati, le proprie variabili e un'area di memoria riservata non accessibile agli altri.
+*Metafora didattica:* Un **programma** è una **ricetta stampata su un libro** (ferma e identica sullo scaffale); un **processo** è il **cuoco ai fornelli** che la sta preparando passo dopo passo, sporca pentole e ricorda esattamente a quale riga della ricetta è arrivato.
 
-#### 2. La struttura del Processo nello spazio di memoria
-Quando il sistema operativo genera un processo a partire da un programma eseguibile, predispone per esso uno spazio di indirizzamento in memoria centrale articolato in sezioni funzionali ben definite:
-*   **Area Testo (o Codice):** Contiene le istruzioni macchina del programma. Questa zona è generalmente protetta in sola lettura per evitare che il processo stesso o altri programmi possano sovrascrivere il codice durante l'esecuzione.
-*   **Area Dati (Data Segment):** Suddivisa a sua volta in memoria per le variabili globali e costanti inizializzate all'avvio, e per le variabili globali non inizializzate.
-*   **Area Heap (Allocazione dinamica):** Porzione di memoria espandibile gestita dal programmatore a tempo di esecuzione per allocare strutture dati di dimensione variabile.
-*   **Area Stack (Pila di esecuzione):** Struttura LIFO (*Last In, First Out*) utilizzata per memorizzare i record di attivazione delle funzioni, i parametri passati ai sottoprogrammi, gli indirizzi di rientro e le variabili locali. Lo stack cresce e si riduce dinamicamente a ogni chiamata o ritorno di funzione.
+#### 2. La Relazione "Uno a Molti" e l'Isolamento
 
-A questo spazio di memoria si associano le **risorse** assegnate al processo: il tempo di calcolo della CPU, i canali di comunicazione, le tabelle dei file aperti e i dispositivi periferici a esso dedicati.
+Tra programma e processo esiste una relazione **uno a molti (`1 : N`)**: da **un solo file eseguibile** su disco il Sistema Operativo può generare **più processi contemporaneamente attivi**, ciascuno identificato da un proprio numero univoco (**PID**, *Process Identifier*).
+
+*Esempio didattico:* Se apri tre finestre separate del Blocco Note o tre schede isolate del browser, l'eseguibile sull'SSD è unico, ma in RAM vivono tre processi indipendenti. Ciò che scrivi nella prima finestra non altera le altre due e, se un processo va in crash, gli altri proseguono regolarmente grazie all'**isolamento degli spazi di memoria**.
+
+| Caratteristica | Programma | Processo |
+| :--- | :--- | :--- |
+| **Natura** | Statica e passiva | Dinamica e attiva |
+| **Collocazione** | Memoria di massa (SSD / HDD) | Memoria centrale (RAM) + registri CPU |
+| **Durata** | Permanente finché non si cancella il file | Temporanea: nasce all'avvio e termina alla chiusura |
+| **Relazione** | 1 file eseguibile su disco | Molti processi indipendenti dallo stesso file |
+| **Risorse** | Solo spazio su disco | CPU, RAM, file aperti, canali I/O |
+
+#### 3. La Struttura del Processo nello Spazio di Memoria
+
+Quando crea un processo, il Sistema Operativo gli assegna uno **spazio di indirizzamento** privato in RAM diviso in **quattro sezioni funzionali**:
+
+1.  **Area Testo (*Text Segment* / Codice):** Contiene le istruzioni macchina eseguibili. È protetta in **sola lettura** (*read-only*) per impedire sovrascritture accidentali e consentire al SO di condividere in sicurezza la stessa copia di codice tra più istanze dello stesso programma.
+2.  **Area Dati (*Data Segment*):** Ospita le **variabili globali**, le costanti e le variabili statiche (sia inizializzate all'avvio sia non inizializzate, azzerate dal SO nell'area *BSS*). Ha dimensione fissa per tutta la vita del processo.
+3.  **Area Heap (Allocazione dinamica):** Zona espandibile richiesta e rilasciata dal programma **a tempo di esecuzione** per strutture dati di dimensione variabile (es. elenchi caricati da file). Cresce verso gli **indirizzi alti**.
+4.  **Area Stack (Pila di esecuzione):** Struttura **LIFO** (*Last-In, First-Out*) gestita automaticamente a ogni chiamata di funzione. Conserva parametri, **variabili locali** e **indirizzi di ritorno** per riprendere il chiamante al termine della funzione. Cresce verso gli **indirizzi bassi**, in direzione opposta allo Heap, sfruttando al massimo lo spazio libero intermedio.
 
 <StrutturaProcessoMemoria />
 
----
+#### 4. Le Risorse Associate al Processo
 
-#### 3. Il problema della sincronizzazione e il superamento del Polling
-I dispositivi di Input/Output (tastiere, dischi, schede di rete, sensori) operano con tempistiche e frequenze radicalmente diverse da quelle della CPU. Se la CPU dovesse attendere che una periferica completi un trasferimento, rimarrebbe inattiva per milioni di cicli di clock.
+Oltre ai quattro segmenti di RAM, il Kernel associa a ogni processo:
+*   **Contesto CPU:** *Program Counter (PC)*, *Stack Pointer*, registro di stato e registri generali.
+*   **File e canali I/O:** Tabella dei file aperti, flussi standard (`stdin`, `stdout`, `stderr`) e connessioni di rete.
+*   **Permessi e contabilità:** Utente proprietario (controllo accessi) e tempo di CPU consumato.
 
-Storicamente, il primo approccio adottato per verificare lo stato delle periferiche è stato il **polling** (o controllo ciclico programmato / attesa attiva):
-*   La CPU esegue un ciclo continuo in cui interroga periodicamente un registro di stato del dispositivo per controllare se un dato è pronto o se l'operazione è conclusa.
-*   *Limite del polling:* Se il dispositivo è lento o inattivo, la CPU consuma la quasi totalità della propria potenza di calcolo semplicemente a controllare una condizione non verificata, sottraendo risorse a qualsiasi altra elaborazione.
-
-Per superare questa inefficienza strutturale è stato implementato il paradigma basato su eventi tramite le **linee di interruzione**: la CPU lavora a pieno ritmo alle proprie elaborazioni; quando una periferica ha un dato pronto o necessita di intervento, è essa stessa a inviare un segnale elettrico al processore.
-
----
-
-#### 4. Classificazione delle Interruzioni
-Un'**interruzione** (*interrupt*) è un segnale inviato al microprocessore che richiede una sospensione temporanea del flusso delle istruzioni correnti per consentire l'esecuzione immediata di un blocco di codice specializzato.
-
-Le interruzioni si distinguono in due grandi classi:
-
-*   **A. Interruzioni Hardware (o Esterne — Asincrone):**
-    Sono generate da componenti fisici esterni alla CPU tramite apposite linee elettriche di controllo collegate al processore (linee INT o INTR).
-    *   *Carattere asincrono:* Possono manifestarsi in qualunque istante del tempo, poiché dipendono da eventi non prevedibili correlati al mondo esterno (la pressione di un tasto sulla tastiera, la ricezione di un pacchetto dalla scheda di rete, il completamento della lettura di un settore da parte del controller del disco).
-    *   *Interruzioni temporizzate:* Rientra in questa classe anche il segnale generato a intervalli fissi dal temporizzatore hardware di sistema (*timer* o *clock* di sistema), impiegato dal sistema operativo per tenere traccia del tempo trascorso e regolare l'alternanza dei programmi.
-    *   *Interruzioni mascherabili e non mascherabili (NMI):* Le interruzioni ordinarie possono essere temporaneamente "mascherate" (disabilitate o posticipate dalla CPU quando sta eseguendo operazioni critiche indivisibili). Esistono tuttavia interruzioni ad altissima priorità non mascherabili (*Non-Maskable Interrupts* - NMI), riservate a eventi catastrofici come errori di parità della memoria o imminenti cadute della tensione di alimentazione.
-
-*   **B. Interruzioni Software (o Interne / Trap / Eccezioni — Sincrone):**
-    Sono generate internamente alla CPU durante e a causa dell'esecuzione di una determinata istruzione macchina.
-    *   *Carattere sincrono:* Si verificano esattamente in corrispondenza dell'istruzione che le ha provocate; ripetendo l'esecuzione del programma con i medesimi dati di partenza, l'interruzione si riprodurrà nello stesso punto esatto.
-    *   *Eccezioni ed errori di esecuzione:* Condizioni anomale o illegali rilevate dall'unità di controllo o dall'ALU (divisione per zero, tentativo di eseguire un codice operativo inesistente o non valido, violazione dei privilegi di accesso alla memoria).
-    *   *Chiamate di sistema (System Call / Trap software):* Istruzioni esplicite inserite intenzionalmente nel codice (ad esempio l'istruzione assembly `INT`) con cui un processo in modalità utente richiede un servizio a basso livello al sistema operativo (apertura di un file, scrittura a video, allocazione di memoria), provocando un passaggio controllato alla modalità supervisore.
-
-<ClassificazioneInterruzioni />
-
----
-
-#### 5. Il Meccanismo Hardware e Software di Gestione dell'Interruzione
-La gestione di un'interruzione richiede una cooperazione rigorosa e sincronizzata tra la circuiteria della CPU e il software di base del sistema operativo, articolandosi in fasi sequenziali ben precise:
-
-1.  **Riconoscimento della richiesta:**
-    Al termine di ogni ciclo macchina (precisamente al termine della fase di *Execute* di ogni singola istruzione e prima del *Fetch* dell'istruzione successiva), la CPU campiona le proprie linee di richiesta di interruzione. Se è presente una richiesta e le interruzioni non sono mascherate, la richiesta viene accettata. La CPU invia sul bus un segnale di conferma denominato INTA (*Interrupt Acknowledge*).
-2.  **Salvataggio dello stato minimo (Contesto hardware):**
-    Prima di deviare verso la gestione dell'evento, la CPU deve garantire la possibilità di riprendere in seguito il calcolo interrotto senza alterazioni. L'hardware provvede quindi a salvare automaticamente all'interno dello **stack di sistema**:
-    *   Il contenuto del **Program Counter (PC)**, che rappresenta l'indirizzo di memoria della prossima istruzione da eseguire al momento del rientro.
-    *   Il contenuto del registro di stato o **PSW** (*Program Status Word*), che racchiude i flag aritmetici (riporto, zero, segno, trabocco) e lo stato dei privilegi del processore.
-3.  **Individuazione della procedura di gestione tramite il Vettore delle Interruzioni:**
-    A ogni sorgente o tipo di interruzione è associato un numero identificativo numerico (detto tipo o livello di interruzione). La CPU utilizza questo numero come indice per consultare una tabella residente in memoria in una posizione fissa, denominata **Vettore delle Interruzioni** (o *Interrupt Vector Table*). Ciascuna voce della tabella contiene l'indirizzo iniziale in memoria della procedura preposta a risolvere quella specifica causa.
-4.  **Esecuzione della Routine di Servizio (ISR):**
-    Il processore carica nel *Program Counter* l'indirizzo prelevato dalla tabella dei vettori; da questo momento il controllo passa alla **ISR** (*Interrupt Service Routine*, o gestore dell'interruzione), una procedura software del sistema operativo. La ISR compie le seguenti operazioni:
-    *   Salva sullo stack i registri generali di lavoro che intende utilizzare, per non sovrascrivere i valori temporanei del processo interrotto.
-    *   Interagisce con il dispositivo che ha causato l'interruzione (ad esempio legge il dato dal buffer della periferica, azzera il flag di richiesta, gestisce l'errore).
-    *   Ripristina dallo stack i registri generali precedentemente salvati.
-5.  **Ritorno dal gestore (Istruzione IRET):**
-    La ISR si conclude con un'istruzione macchina speciale di rientro dall'interruzione (tipicamente indicata come `IRET` - *Interrupt Return*). Questa istruzione comanda all'hardware di estrarre (*pop*) dallo stack di sistema i valori originari del registro di stato (PSW) e del Program Counter (PC), ricaricandoli nei registri fisici della CPU. In questo modo il processore riprende l'esecuzione del programma originario esattamente dall'istruzione successiva a quella interrotta, in modo totalmente trasparente per il programma stesso.
-
-<CicloGestioneInterruzione />
-
-*Esempio didattico applicato:* Immaginiamo che la CPU stia eseguendo una serie di calcoli scientifici in un ciclo iterativo. Durante la somma di due valori, l'utente preme un tasto sulla tastiera:
-1. L'ALU completa l'addizione corrente.
-2. Prima di prelevare l'istruzione successiva, l'unità di controllo rileva il segnale sulla linea INT generato dal controller della tastiera.
-3. La CPU deposita nello stack il PC (indirizzo dell'istruzione successiva del programma di calcolo) e la PSW.
-4. Il controller invia il codice identificativo dell'interruzione tastiera. La CPU consulta la corrispondente voce del vettore delle interruzioni e salta all'indirizzo della ISR della tastiera.
-5. La ISR preleva il codice binario del tasto premuto dal registro dati della tastiera, lo deposita in un'area tampone (*buffer*) del sistema operativo e resetta la linea di richiesta.
-6. L'istruzione finale `IRET` ripristina PC e PSW dallo stack.
-7. La CPU riprende immediatamente il ciclo di calcolo: per il programma matematico non si è verificata alcuna alterazione logica.
+Nella prossima lezione (`3.2`) vedremo come la CPU gestisca le periferiche lente senza sprecare cicli di clock grazie alle **interruzioni**.
 
 :::tip[Idea chiave]
-Un **programma** su disco è passivo; un **processo** in RAM è la sua esecuzione attiva (Testo + Dati + Heap + Stack + risorse). Le **interruzioni** liberano la CPU dal *polling* e seguono sempre il ciclo sicuro: **salva PC/PSW → Vettore → ISR → `IRET`**.
+Un **programma** è codice passivo su disco; un **processo** è la sua esecuzione attiva in RAM composta da **Testo + Dati + Heap + Stack** più lo stato CPU e le risorse assegnate dal Sistema Operativo.
 :::
 
 :::caution[Errore tipico in verifica]
-Non confondere le interruzioni **asincrone** (esterne/hardware, come tastiera o timer, che arrivano in un istante imprevedibile) con quelle **sincrone** (interne/software, come divisione per zero o System Call, causate esattamente dall'istruzione che la CPU sta eseguendo)!
+Non confondere **Heap** e **Stack**! Lo **Stack** gestisce automaticamente **variabili locali** e chiamate di funzione in logica LIFO (una ricorsione infinita causa *Stack Overflow*); lo **Heap** serve invece alla memoria **allocata dinamicamente** su richiesta del programma.
 :::
 
 ### Mettiti alla prova (Domande Flash)
 
 <details>
   <summary><strong>1. Domanda rapida:</strong> Qual è la relazione numerica tra programma e processo?</summary>
-  <p>Una relazione <strong>uno a molti</strong>: dallo stesso identico file eseguibile su disco (1 programma) il Sistema Operativo può avviare contemporaneamente più <strong>processi</strong> indipendenti in memoria.</p>
+  <p>Una relazione <strong>uno a molti</strong>: dallo stesso eseguibile su disco possono nascere più <strong>processi</strong> indipendenti in RAM, ciascuno con PID, dati e Stack propri.</p>
 </details>
 
 <details>
-  <summary><strong>2. Domanda rapida:</strong> Quali due registri vengono salvati automaticamente dall'hardware sullo stack di sistema prima di saltare alla ISR?</summary>
-  <p>Il <strong>Program Counter (PC)</strong> (per ricordare dove riprendere) e il registro di stato <strong>PSW</strong> (flag e modalità della CPU).</p>
+  <summary><strong>2. Domanda rapida:</strong> Perché l'area <em>Testo</em> è in sola lettura e perché <em>Heap</em> e <em>Stack</em> crescono in direzioni opposte?</summary>
+  <p>L'area <strong>Testo</strong> è protetta in sola lettura per evitare corruzioni del codice e permetterne la condivisione tra istanze. <strong>Heap</strong> e <strong>Stack</strong> crescono uno verso l'altro per condividere flessibilmente lo spazio libero intermedio.</p>
 </details>
 
 <details>
-  <summary><strong>3. Vero o Falso:</strong> La CPU interrompe un'istruzione macchina esattamente a metà della sua fase di <em>Execute</em> appena arriva un segnale hardware sulla linea INT.</summary>
-  <p><strong>Falso.</strong> La CPU completa sempre l'istruzione in corso e campiona le linee di interruzione <strong>al termine della fase di Execute</strong>, subito prima del <em>Fetch</em> dell'istruzione successiva.</p>
+  <summary><strong>3. Vero o Falso:</strong> Le variabili locali di una funzione risiedono nell'area <em>Dati</em> del processo.</summary>
+  <p><strong>Falso.</strong> Risiedono nello <strong>Stack</strong> e spariscono al termine della funzione; l'area <em>Dati</em> ospita invece variabili globali e statiche.</p>
 </details>
 
 ---
 
 ### Sintesi
 
-*   Il **programma** è una sequenza passiva di istruzioni memorizzata su disco, mentre il **processo** è l'entità attiva generata dal caricamento del programma in memoria centrale con le relative risorse assegnate.
-*   Uno spazio di memoria allocato per un processo si struttura in segmenti distinti: **Testo** (codice eseguibile), **Dati** (variabili globali e costanti), **Heap** (allocazione dinamica) e **Stack** (record di attivazione delle funzioni e variabili locali).
-*   Il controllo ciclico programmato (**polling**) risulta inefficiente perché obbliga la CPU a un'attesa attiva, mentre il meccanismo delle **interruzioni** consente un'architettura guidata dagli eventi.
-*   Le interruzioni si distinguono in **hardware esterne** (asincrone, generate da periferiche fisiche o dal timer di sistema) e **software interne** (sincrone, comprendenti le eccezioni logiche causate da errori di esecuzione e le system call invocate intenzionalmente).
-*   La gestione hardware-software di un'interruzione garantisce l'integrità del sistema attraverso una sequenza standardizzata: salvataggio automatico di Program Counter e PSW nello stack, lookup dell'indirizzo nel **Vettore delle Interruzioni**, esecuzione della **ISR** (*Interrupt Service Routine*) e ripristino dello stato tramite istruzione `IRET`.
+*   **Programma vs Processo:** Il programma è un file statico su disco; il processo è la sua istanza attiva in RAM.
+*   **Relazione `1 : N`:** Un singolo eseguibile può originare più processi isolati, ciascuno identificato da un proprio PID.
+*   **Quattro segmenti in memoria:** **Testo** (codice in sola lettura), **Dati** (variabili globali), **Heap** (allocazione dinamica) e **Stack** (chiamate di funzione e variabili locali LIFO).
+*   **Risorse:** Ogni processo possiede anche contesto CPU, tabella dei file aperti e permessi gestiti dal Kernel.
 
 ---
 
 ### Glossario
 
-*   **Programma:** Entità statica memorizzata su supporto secondario, formata da un insieme codificato di istruzioni macchina e dati iniziali.
-*   **Processo:** Entità dinamica rappresentata da un programma in corso di esecuzione nella memoria centrale, comprendente codice, dati, stack, risorse assegnate e lo stato corrente dei registri della CPU.
-*   **Spazio di Indirizzamento:** L'insieme degli indirizzi di memoria centrale fisici o logici a cui un determinato processo ha facoltà di accedere durante la sua esecuzione.
-*   **Heap:** Area di memoria allocata dinamicamente su richiesta del programma a tempo di esecuzione, usata per gestire strutture dati di dimensione variabile.
-*   **Stack (Pila):** Struttura dati gestita con logica LIFO (ultimo entrato, primo uscito), deputata alla memorizzazione temporanea di parametri di funzione, indirizzi di rientro, contesti del processore e variabili locali.
-*   **Polling (Attesa attiva):** Tecnica di gestione dell'I/O in cui la CPU controlla periodicamente e ripetutamente lo stato di una periferica tramite software, consumando cicli di calcolo nell'attesa che il dispositivo sia pronto.
-*   **Interruzione (Interrupt):** Segnale hardware o software che causa la temporanea sospensione del flusso ordinario delle istruzioni della CPU, deviando l'esecuzione verso una routine preposta alla risoluzione dell'evento.
-*   **Asincrono:** Evento che si manifesta in modo imprevedibile e non correlato al segnale di temporizzazione o all'istruzione che la CPU sta attualmente elaborando (caratteristico delle interruzioni hardware).
-*   **Sincrono:** Evento generato in stretta correlazione temporale con l'esecuzione di una determinata istruzione del programma in corso (caratteristico delle eccezioni e delle trap).
-*   **NMI (Non-Maskable Interrupt):** Interruzione hardware di massima priorità che non può essere ignorata o disabilitata via software dalla CPU, utilizzata per segnalare guasti gravi o cadute di tensione.
-*   **PSW (Program Status Word):** Registro interno della CPU che conserva lo stato dell'elaborazione corrente (flag di riporto, zero, segno, overflow, modalità di esecuzione e abilitazione delle interruzioni).
-*   **Vettore delle Interruzioni:** Tabella ordinata situata in memoria centrale contenente i puntatori (indirizzi iniziali) alle diverse routine di servizio assegnate ai corrispondenti segnali di interruzione.
-*   **ISR (Interrupt Service Routine):** Procedura specializzata del sistema operativo scritta per gestire, risolvere e notificare l'evento che ha scatenato una specifica interruzione.
-*   **IRET (Interrupt Return):** Istruzione macchina eseguita a conclusione della ISR che ripristina dallo stack i valori originari del Program Counter e della PSW, restituendo il controllo al programma sospeso.
+*   **Programma:** Entità statica su memoria secondaria composta da istruzioni macchina e dati iniziali.
+*   **Processo:** Programma in corso di esecuzione in RAM, completo di spazio di indirizzamento, stato CPU e risorse.
+*   **Spazio di Indirizzamento:** Intervallo di indirizzi di memoria privati e isolati accessibili a un singolo processo.
+*   **Area Testo (*Text Segment*):** Segmento di memoria protetto in sola lettura contenente le istruzioni macchina.
+*   **Heap:** Area di memoria allocata dinamicamente dal programma a tempo di esecuzione.
+*   **Stack (Pila):** Area LIFO per parametri di funzione, variabili locali e indirizzi di ritorno.

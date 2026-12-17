@@ -1,104 +1,106 @@
 ---
-title: "3.5 Schedulazione dei processi e criteri di valutazione"
-description: "Scheduler a lungo, medio e breve termine, Dispatcher, politiche preemptive vs non-preemptive e metriche prestazionali di valutazione."
+title: "3.5 I Thread e il Multithreading"
+description: "Differenza tra processo e thread, risorse condivise e private, vantaggi del multithreading e confronto tra User-Level e Kernel-Level Thread."
 ---
-import LivelliSchedulerCode from '/src/components/diagrammi/LivelliSchedulerCode.astro';
+import ProcessoVsThread from '/src/components/diagrammi/ProcessoVsThread.astro';
 
 ### Introduzione
 
-Nei sistemi multiprogrammati ci sono quasi sempre più processi pronti nella *Ready Queue* rispetto ai core CPU fisicamente disponibili. Ogni pochi millisecondi il Sistema Operativo deve prendere una decisione fondamentale: **a quale processo pronto conviene dare la CPU adesso?**
+Immaginiamo di scrivere una relazione scolastica con un programma di videoscrittura (come Word o LibreOffice Writer). Mentre premiamo i tasti sulla tastiera, succedono contemporaneamente almeno tre cose dentro la stessa finestra: il programma raccoglie i caratteri digitati e li mostra a schermo, un correttore ortografico sottolinea in rosso gli errori di battitura in tempo reale e un meccanismo di salvataggio automatico salva una copia di sicurezza su disco ogni minuto.
 
-Questa attività decisionale si chiama **schedulazione (scheduling)** ed è affidata a moduli specializzati del Kernel chiamati **scheduler**. Prima di analizzare i singoli algoritmi nella prossima lezione, dobbiamo capire come collaborano i diversi livelli di scheduler, cosa distingue una politica *preemptive* da una *non-preemptive* e quali metriche matematiche usiamo per giudicare se uno scheduler sta lavorando bene o male.
+Se il programma fosse un unico flusso sequenziale di istruzioni, ogni volta che parte il salvataggio automatico su disco la tastiera si congelerebbe! Creare tre processi separati, però, sarebbe troppo pesante e renderebbe complicato condividere lo stesso documento in memoria. La soluzione moderna dei Sistemi Operativi si chiama **Thread** (letteralmente "filo" di esecuzione). In questa lezione vedremo cosa distingue un thread da un processo, quali risorse condividono e come il Kernel li gestisce.
 
 ---
 
 ### Sviluppo dell'Argomento
 
-#### 1. I Tre Livelli di Scheduler
-Il Sistema Operativo non decide tutto in un solo punto, ma suddivide il controllo dei processi su tre orizzonti temporali distinti:
+#### 1. Che cos'è un Thread ("Processo Leggero")?
+Un **thread** è l'unità minima di esecuzione a cui il Sistema Operativo assegna il tempo della CPU. Spesso viene definito *LWP* (*Lightweight Process*, processo leggero) perché vive sempre **all'interno di un processo**.
+*   Un processo tradizionale (single-thread) possiede un solo flusso di controllo: esegue un'istruzione dopo l'altra lungo un unico percorso.
+*   Un processo **multi-thread** contiene invece più flussi di esecuzione contemporanei che collaborano sullo stesso obiettivo.
 
-1.  **Scheduler a Lungo Termine (*Job Scheduler*):** Decide quali nuovi programmi presenti su disco possono essere caricati in RAM ed entrare nella *Ready Queue*. Controlla quindi il **grado di multiprogrammazione** e cerca di mantenere in memoria un buon equilibrio tra processi *CPU-bound* (calcolatori) e processi *I/O-bound* (interattivi). Interviene raramente (ogni secondi o minuti).
-2.  **Scheduler a Medio Termine (*Swapper*):** Interviene quando la RAM è sovraccarica o troppi processi competono per la memoria. Rimuove temporaneamente alcuni processi dalla RAM spostandoli su disco (*swap-out*) e li ricarica in seguito (*swap-in*) per migliorare le prestazioni complessive.
-3.  **Scheduler a Breve Termine (*CPU Scheduler*):** È il cuore della schedulazione. Seleziona uno tra i processi pronti in *Ready Queue* a cui assegnare subito la CPU. Interviene **continuamente** (anche decine o centinaia di volte al secondo!) e per questo deve essere estremamente semplice e velocissimo.
+*Metafora didattica:* Un **processo** è come una **cucina di un ristorante** completa di dispensa, frigorifero, fornelli e ricettario (le risorse). Un **thread** è un **cuoco** che lavora dentro quella cucina. Se ci sono tre cuochi (3 thread) nella stessa cucina (1 processo), essi **condividono** gli stessi ingredienti e lo stesso ricettario, ma ognuno tiene a mente il proprio passo della ricetta e usa il proprio tagliere personale!
 
-#### 2. Il Dispatcher e la Latenza di Dispatch
-Mentre lo *scheduler a breve termine* **sceglie** il processo vincente, il **Dispatcher** è il componente che **esegue operativamente** il passaggio di consegne compiendo tre azioni:
-*   Esegue il *Context Switch* (salva il vecchio PCB e carica il nuovo).
-*   Commuta la CPU dalla Modalità Riservata alla Modalità Utente.
-*   Salta all'indirizzo esatto del Program Counter del nuovo processo per riprenderne l'esecuzione.
+#### 2. Risorse Condivise vs Risorse Private
+La chiave per comprendere la velocità e l'efficienza dei thread risiede nella netta separazione tra ciò che appartiene all'intero processo e ciò che invece è privato di ogni singolo thread:
 
-Il tempo impiegato dal dispatcher per fermare un processo e far partire l'altro si chiama **Dispatch Latency** (latenza di dispatch) e deve essere il più breve possibile.
+*   **Risorse condivise da tutti i thread dello stesso processo:**
+    *   **Area Testo (Codice):** Le istruzioni macchina del programma.
+    *   **Area Dati (Variabili globali)** e **Heap** (strutture dati allocate dinamicamente).
+    *   **Risorse di sistema:** File aperti, connessioni di rete, spazio di indirizzamento di memoria.
+*   **Risorse private (esclusive di ogni singolo thread):**
+    *   **Thread ID (TID):** Identificativo univoco del thread.
+    *   **Program Counter (PC):** Ogni thread può trovarsi in un punto diverso del codice!
+    *   **Registri della CPU:** I valori temporanei dei calcoli che sta svolgendo quel thread.
+    *   **Stack privato:** Per le chiamate a funzione e le variabili locali indipendenti da quelle degli altri thread.
 
-<LivelliSchedulerCode />
+<ProcessoVsThread />
 
-#### 3. Politiche Preemptive vs Non-Preemptive
-Quando scatta una decisione di scheduling della CPU? Esistono quattro circostanze tipiche:
-1. Un processo passa da *Running* a *Waiting* (richiesta I/O).
-2. Un processo passa da *Running* a *Terminated* (fine esecuzione).
-3. Un processo passa da *Running* a *Ready* (es. scadenza del *time slice* del timer).
-4. Un processo passa da *Waiting* a *Ready* (es. completamento I/O di un processo a priorità più alta).
+#### 3. Processo vs Thread: Tabella Comparativa
 
-Da questi quattro casi nasce una distinzione fondamentale:
-*   **Scheduling Non-Preemptive (Cooperativo / Senza prelazione):** Lo scheduler interviene **solo nei casi 1 e 2**. Una volta ottenuta la CPU, il processo la tiene finché non termina o non si ferma volontariamente per I/O. È semplice, ma inadatto ai sistemi interattivi moderni (un programma CPU-bound può bloccare gli altri).
-*   **Scheduling Preemptive (Con prelazione):** Lo scheduler può intervenire in **tutti e 4 i casi**, sottraendo forzatamente la CPU a un processo ancora in esecuzione (es. allo scadere del quantum o all'arrivo di un processo più urgente). Garantisce reattività, ma richiede un'attenta sincronizzazione per evitare incongruenze nei dati condivisi.
+| Criterio | Processo | Thread |
+| :--- | :--- | :--- |
+| **Spazio di indirizzamento** | Isolato e protetto (privato) | Condiviso con gli altri thread dello stesso processo |
+| **Costo di creazione** | Alto (allocazione RAM, PCB, tabelle memoria) | Molto basso (basta un nuovo stack e un piccolo TCB) |
+| **Context Switch** | Pesante (cambia lo spazio di memoria e invalida cache/TLB) | Leggero e velocissimo (stesso spazio di memoria!) |
+| **Comunicazione dati** | Richiede meccanismi del SO (IPC: pipe, messaggi, memoria condivisa) | Immediata e diretta tramite le variabili globali e l'Heap |
+| **Isolamento / Sicurezza** | Altissimo: se un processo va in crash, gli altri continuano | Basso: un errore grave di un thread può far cadere l'intero processo |
 
-#### 4. I Criteri (Metriche) di Valutazione dello Scheduling
-Come stabiliamo se un algoritmo di scheduling è migliore di un altro? Si misurano cinque parametri principali:
+#### 4. I quattro grandi vantaggi del Multithreading
+1.  **Reattività (*Responsiveness*):** Se un thread si blocca in attesa della rete o del disco, gli altri thread continuano a far rispondere l'interfaccia grafica all'utente.
+2.  **Condivisione delle risorse:** I thread dello stesso programma accedono direttamente agli stessi dati in RAM senza doverli copiare.
+3.  **Economia:** Creare un thread e fare *context switch* tra thread dello stesso processo è decine di volte più rapido e leggero rispetto a gestire processi distinti.
+4.  **Scalabilità su CPU Multi-Core (SMP):** Su un processore a 4 o 8 core, diversi thread dello stesso programma possono girare **contemporaneamente su core diversi**, realizzando vero parallelismo fisico!
 
-| Metrica | Definizione | Obiettivo |
-| :--- | :--- | :---: |
-| **Utilizzo della CPU** | Percentuale di tempo in cui la CPU esegue lavoro utile (0% – 100%). | **Massimizzare** |
-| **Throughput** | Numero di processi completati nell'unità di tempo (es. processi al secondo). | **Massimizzare** |
-| **Turnaround Time (TT)** | Tempo totale trascorso dall'arrivo del processo nel sistema al suo completamento (`Fine − Arrivo`). | **Minimizzare** |
-| **Waiting Time (WT)** | Somma di tutto il tempo che il processo trascorre in attesa nella *Ready Queue* (`TT − CPU Burst`). | **Minimizzare** |
-| **Response Time (RT)** | Tempo che intercorre tra la sottomissione di una richiesta e la **prima risposta** prodotta (cruciale per sistemi interattivi!). | **Minimizzare** |
-
-*Nota importante:* Un singolo algoritmo non riesce quasi mai a ottimizzare tutte e cinque le metriche contemporaneamente! Ad esempio, un server di calcolo batch preferisce massimizzare il *Throughput*, mentre il sistema operativo di uno smartphone o PC privilegia la minimizzazione del *Response Time* per sembrare sempre fluido all'utente.
+#### 5. Modelli di implementazione: User-Level vs Kernel-Level Thread
+Esistono due modi principali per realizzare i thread:
+*   **User-Level Thread (ULT — a livello utente):** Sono gestiti da una libreria software nello spazio utente, senza che il Kernel ne conosca l'esistenza.
+    *   *Pro:* Creazione e cambio di thread rapidissimi (nessun passaggio in Modalità Riservata).
+    *   *Contro:* Per il Kernel esiste un solo processo! Quindi se un singolo thread si blocca su una System Call di I/O, **si bloccano tutti gli altri thread** del processo, e non possono sfruttare più core in parallelo.
+*   **Kernel-Level Thread (KLT — a livello kernel):** Sono creati e schedulati direttamente dal Sistema Operativo (come avviene in Windows, Linux e macOS).
+    *   *Pro:* Se un thread si blocca su un I/O, il Kernel manda subito in esecuzione un altro thread; inoltre può distribuirli su core fisici diversi (SMP).
+    *   *Contro:* Creazione e cambio leggermente più lenti degli ULT (ma comunque molto più veloci rispetto ai processi).
 
 :::tip[Idea chiave]
-Lo **scheduler a breve termine** decide *chi* prende la CPU, il **dispatcher** gliela consegna fisicamente. Nei sistemi interattivi moderni la schedulazione è sempre **preemptive** per ottimizzare il **Response Time**!
+Un **processo** è un contenitore isolato di risorse (memoria e file); un **thread** è un flusso di esecuzione al suo interno. I thread dello stesso processo condividono Codice, Dati e Heap, ma hanno **PC, registri e Stack rigorosamente privati**.
 :::
 
 :::caution[Errore tipico in verifica]
-Non confondere **Turnaround Time** e **Waiting Time**!
-* Il **Turnaround Time (TT)** include *tutto* (tempo di attesa + tempo di esecuzione effettiva sulla CPU: `Fine − Arrivo`).
-* Il **Waiting Time (WT)** conta **solo** il tempo passato fermo ad aspettare nella *Ready Queue* (`TT − CPU Burst`).
+Attenzione al rovescio della medaglia della memoria condivisa! Se due thread modificano **contemporaneamente** la stessa variabile globale senza coordinamento possono corrompere i dati (*Race Condition*, approfondita nella lezione `3.8`), e se un thread compie un errore fatale (es. accesso illegale in memoria) **l'intero processo termina**, trascinando con sé tutti i suoi thread!
 :::
 
 ### Mettiti alla prova (Domande Flash)
 
 <details>
-  <summary><strong>1. Domanda rapida:</strong> Quale dei tre livelli di scheduler viene eseguito più frequentemente (ogni pochi millisecondi) e quale controlla invece il grado di multiprogrammazione?</summary>
-  <p>Lo <strong>scheduler a breve termine (CPU scheduler)</strong> gira ogni pochi millisecondi; lo <strong>scheduler a lungo termine</strong> controlla il grado di multiprogrammazione decidendo quali job ammettere in RAM.</p>
+  <summary><strong>1. Domanda rapida:</strong> Quali risorse sono private per ogni singolo thread e quali invece sono condivise all'interno del processo?</summary>
+  <p><strong>Private:</strong> Program Counter (PC), registri CPU e Stack. <strong>Condivise:</strong> Codice (Testo), Dati globali, Heap e tabella dei file aperti.</p>
 </details>
 
 <details>
-  <summary><strong>2. Vero o Falso:</strong> In uno scheduling di tipo <em>non-preemptive</em> il Sistema Operativo può interrompere forzatamente un processo allo scadere del suo quanto di tempo.</summary>
-  <p><strong>Falso.</strong> L'interruzione forzata allo scadere del quantum è la caratteristica tipica dello scheduling <strong>preemptive</strong> (con prelazione).</p>
+  <summary><strong>2. Vero o Falso:</strong> Il Context Switch tra due thread dello stesso processo è più lento del Context Switch tra due processi diversi.</summary>
+  <p><strong>Falso.</strong> È molto <strong>più veloce</strong>, perché entrambi i thread appartengono allo stesso spazio di indirizzamento in RAM: basta salvare/ripristinare registri, PC e Stack Pointer senza cambiare le tabelle della memoria.</p>
 </details>
 
 <details>
-  <summary><strong>3. Applicazione:</strong> Un processo arriva all'istante <code>t = 2 ms</code>, richiede <code>5 ms</code> di CPU e termina all'istante <code>t = 11 ms</code>. Quanto valgono il suo Turnaround Time (TT) e il suo Waiting Time (WT)?</summary>
-  <p><strong>TT</strong> = Fine − Arrivo = 11 − 2 = <strong>9 ms</strong>. <strong>WT</strong> = TT − CPU Burst = 9 − 5 = <strong>4 ms</strong> di attesa in coda.</p>
+  <summary><strong>3. Applicazione:</strong> Qual è il limite principale degli <em>User-Level Thread</em> (ULT) rispetto ai <em>Kernel-Level Thread</em> (KLT)?</summary>
+  <p>Poiché il Kernel non "vede" gli ULT, se uno di essi esegue una System Call bloccante (es. lettura da disco) l'intero processo si blocca; inoltre non possono essere eseguiti in parallelo su più core fisici.</p>
 </details>
 
 ---
 
 ### Sintesi
 
-*   **Tre livelli di scheduler:** *Lungo termine* (ammissione in RAM), *Medio termine* (swapping RAM ↔ Disco) e *Breve termine* (scelta rapida del processo per la CPU).
-*   **Dispatcher:** Modulo che attua la scelta dello scheduler effettuando il Context Switch e passando in modalità utente.
-*   **Preemptive vs Non-Preemptive:** La prelazione consente al SO di revocare la CPU a un processo in corso per garantire reattività ed equità.
-*   **Metriche di valutazione:** Si cerca di massimizzare *Utilizzo CPU* e *Throughput* e di minimizzare *Turnaround Time*, *Waiting Time* e *Response Time*.
+*   **Thread (Processo Leggero):** Unità fondamentale di utilizzo della CPU che esegue un flusso indipendente di istruzioni all'interno di un processo.
+*   **Condivisione vs Isolamento:** I thread di un processo condividono codice, dati, heap e file, ma mantengono privati Program Counter, registri e stack.
+*   **Efficienza:** Creare thread e passare da un thread all'altro costa molto meno rispetto ai processi tradizionali e sfrutta al meglio le CPU multi-core (SMP).
+*   **User-Level vs Kernel-Level:** Gli ULT sono velocissimi ma invisibili al Kernel (blocco globale su I/O); i KLT sono gestiti direttamente dal SO e garantiscono vero parallelismo multi-core.
 
 ---
 
 ### Glossario
 
-*   **Scheduler a breve termine (CPU Scheduler):** Componente del SO che seleziona dalla *Ready Queue* il prossimo processo da mandare sulla CPU.
-*   **Dispatcher:** Modulo del Kernel che effettua fisicamente il cambio di contesto e cede il controllo della CPU al processo scelto dallo scheduler.
-*   **Preemptive (Con prelazione):** Politica di scheduling in cui il SO può sospendere forzatamente un processo *Running* prima che termini o richieda I/O.
-*   **Throughput:** Quantità di processi portati a termine dal sistema nell'unità di tempo.
-*   **Turnaround Time (TT):** Intervallo di tempo complessivo tra l'ingresso di un processo nel sistema e la sua terminazione.
-*   **Waiting Time (WT):** Tempo totale che un processo trascorre in attesa nella *Ready Queue* prima di completare la propria esecuzione.
-*   **Response Time (RT):** Intervallo tra l'invio di una richiesta e il primo istante in cui il processo produce una risposta all'utente.
+*   **Thread:** Flusso di esecuzione indipendente all'interno di un processo; rappresenta l'unità minima a cui lo scheduler assegna la CPU.
+*   **Multithreading:** Capacità di un programma e di un Sistema Operativo di eseguire più thread concorrenti all'interno dello stesso processo.
+*   **TCB (Thread Control Block):** Struttura dati leggera che conserva lo stato, il Program Counter, i registri e lo stack pointer di un singolo thread.
+*   **User-Level Thread (ULT):** Thread gestiti interamente da librerie in modalità utente, senza intervento diretto del Kernel.
+*   **Kernel-Level Thread (KLT):** Thread riconosciuti, creati e schedulati direttamente dal Kernel del Sistema Operativo.

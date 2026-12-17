@@ -1,0 +1,115 @@
+---
+title: "3.9 Deadlock, Condizioni di Coffman e i Cinque Filosofi a Cena"
+description: "Definizione di Deadlock, le 4 condizioni necessarie di Coffman, il problema dei Cinque Filosofi a Cena, le 3 soluzioni anti-Deadlock e confronto tra Deadlock, Starvation e Livelock."
+---
+import SimulatoreCinqueFilosofi from '/src/components/interattivi/SimulatoreCinqueFilosofi.astro';
+
+### Introduzione
+
+Nella lezione `3.8` abbiamo protetto le risorse condivise dalle *Race Condition* usando Mutex e Semafori. Tuttavia, quando più processi devono **acquisire due o più risorse contemporaneamente** (es. due file o una stampante e uno scanner), i blocchi di mutua esclusione possono provocare un pericolo opposto: il **Deadlock** (*stallo*).
+
+Immagina due persone che devono firmare un foglio con una sola penna e un solo blocco: se la prima prende la penna aspettando il blocco e la seconda prende il blocco aspettando la penna, senza che nessuna ceda ciò che ha, restano ferme per sempre! In questa lezione analizziamo le **4 condizioni di Coffman**, il problema dei **Cinque Filosofi a Cena** con le sue soluzioni anti-Deadlock e la differenza tra *Deadlock*, *Starvation* e *Livelock*.
+
+---
+
+### Sviluppo dell'Argomento
+
+#### 1. Il *Deadlock* e le 4 Condizioni di Coffman
+
+Si ha **Deadlock** (stallo) quando un insieme di processi è bloccato per sempre perché **ciascuno trattiene almeno una risorsa già acquisita e attende una risorsa detenuta da un altro processo dello stesso insieme**. Nessuno può avanzare e nessuno libererà mai ciò che possiede.
+
+Nel 1971 Edward Coffman dimostrò che il Deadlock può avvenire **solo se valgono contemporaneamente tutte e quattro le seguenti condizioni necessarie**:
+
+| # | Condizione di Coffman | Significato operativo |
+| :-: | :--- | :--- |
+| **1** | **Mutua Esclusione** | Almeno una risorsa è non condivisibile (un solo processo alla volta). |
+| **2** | **Possesso e Attesa (*Hold and Wait*)** | Un processo trattiene risorse già acquisite mentre ne attende altre. |
+| **3** | **Non-Prelazione (*No Preemption*)** | Le risorse non possono essere strappate forzatamente: solo il detentore può rilasciarle. |
+| **4** | **Attesa Circolare (*Circular Wait*)** | Esiste un anello chiuso `P₀ → P₁ → ... → Pₙ → P₀` in cui ciascuno attende una risorsa del successivo. |
+
+Da questo risultato nasce la **prevenzione del Deadlock**: **basta impedire anche una sola delle 4 condizioni per rendere lo stallo matematicamente impossibile!**
+
+#### 2. Il Problema dei Cinque Filosofi a Cena (*Dijkstra, 1965*)
+
+Per mostrare in modo immediato la sincronizzazione multi-risorsa, Dijkstra formulò i **Cinque Filosofi a Cena**:
+*   Attorno a un tavolo rotondo siedono **5 filosofi (`F0`–`F4`)**, cioè **5 processi concorrenti**.
+*   Tra ogni coppia di filosofi adiacenti è posata **una forchetta (`B0`–`B4`)**, cioè **5 risorse in mutua esclusione** (ciascuna protetta da un semaforo binario a `1`).
+*   Ogni filosofo alterna **pensare** e **mangiare**; per mangiare gli servono **entrambe** le forchette ai propri lati (sinistra e destra), da prendere una alla volta e riporre al termine.
+
+**Perché il protocollo ingenuo fallisce?**
+```text
+// Protocollo ingenuo per Fi (RISCHIO DEADLOCK!)
+P(forchetta[i]);            // Prende la sinistra
+P(forchetta[(i + 1) % 5]);  // Chiede la destra
+  mangia();
+V(forchetta[i]);
+V(forchetta[(i + 1) % 5]);
+```
+Se tutti e 5 hanno fame nello stesso istante, ognuno afferra la propria forchetta sinistra (`B0`–`B4` scendono tutte a `0`) e si blocca attendendo la destra tenuta dal vicino: si chiude l'anello di **Attesa Circolare** e il tavolo resta congelato in **Deadlock**!
+
+#### 3. Le 3 Soluzioni Classiche Anti-Deadlock
+
+| Strategia | Regola operativa | Condizione di Coffman spezzata |
+| :--- | :--- | :--- |
+| **1. Cameriere (`Semaforo = N − 1 = 4`)** | Al massimo **4 filosofi** possono sedersi e chiedere forchette insieme: con 5 forchette per 4 persone, almeno uno mangia sempre. | Impedisce l'**Attesa Circolare** completa. |
+| **2. Asimmetrica (Ordine risorse)** | `F0`–`F3` prendono prima sinistra poi destra; **`F4` inverte** (prima `B0`, poi `B4`), come imporre un ordine crescente globale. | Spezza l'**Attesa Circolare** (l'anello non si chiude). |
+| **3. Acquisizione Atomica** | Dentro un breve mutex globale, il filosofo prende **entrambe** le forchette subito oppure non ne trattiene nessuna. | Elimina **Possesso e Attesa (*Hold and Wait*)**. |
+
+Prova i tre protocolli nella lavagna interattiva qui sotto usando **⚡ Testa richiesta simultanea**!
+
+<SimulatoreCinqueFilosofi />
+
+#### 4. Deadlock vs *Starvation* vs *Livelock*
+
+*   **Deadlock:** Tutti i processi del ciclo sono fermi in `Waiting` e **nessuno** progredisce mai.
+*   **Starvation:** Il sistema **avanza** (altri filosofi mangiano regolarmente), ma un singolo processo sfortunato non riesce mai a ottenere le risorse (es. `F1` resta digiuno perché `F0` e `F2` si alternano velocemente).
+*   **Livelock:** I processi non sono bloccati in `Waiting`, ma cambiano stato all'infinito rispondendosi a vicenda senza progredire (come due filosofi troppo gentili che posano e riprendono la prima forchetta nello stesso istante).
+
+:::tip[Idea chiave]
+Il **Deadlock** richiede **tutte e 4 le condizioni di Coffman** insieme. Imporre un **ordine crescente delle risorse** (soluzione asimmetrica) o un **semaforo contatore a `N − 1`** spezza l'attesa circolare eliminando lo stallo alla radice.
+:::
+
+:::caution[Errore tipico in verifica]
+Non scrivere che "per prevenire il Deadlock vanno violate tutte e 4 le condizioni di Coffman": trattandosi di condizioni **tutte necessarie**, basta impedirne **anche una sola**!
+:::
+
+:::tip[Allenati su carta]
+Esercitati su scheduling della CPU, semafori `P/V`, condizioni di Coffman e Cinque Filosofi nelle [Esercitazioni guidate del Modulo 3](/tps_terza/lezioni/processi/lab/01-esercizi-processi/).
+:::
+
+### Mettiti alla prova (Domande Flash)
+
+<details>
+  <summary><strong>1. Domanda rapida:</strong> Quali sono le 4 condizioni necessarie di Coffman per il Deadlock?</summary>
+  <p>1) <strong>Mutua Esclusione</strong>; 2) <strong>Possesso e Attesa</strong> (<em>Hold and Wait</em>); 3) <strong>Non-Prelazione</strong>; 4) <strong>Attesa Circolare</strong>.</p>
+</details>
+
+<details>
+  <summary><strong>2. Domanda rapida:</strong> Perché nella soluzione asimmetrica basta che il solo <code>F4</code> inverta l'ordine delle forchette?</summary>
+  <p>Perché spezza l'<strong>Attesa Circolare</strong>: mentre <code>F0</code>–<code>F3</code> prendono <code>B0</code>–<code>B3</code>, <code>F4</code> chiede prima <code>B0</code> (occupata da <code>F0</code>) lasciando <code>B4</code> libera per <code>F3</code>, che mangia e sblocca il tavolo.</p>
+</details>
+
+<details>
+  <summary><strong>3. Trova l'errore:</strong> "Se <code>F1</code> non mangia mai perché <code>F0</code> e <code>F2</code> si alternano continuamente, siamo in Deadlock."</summary>
+  <p><strong>Falso!</strong> È <strong>Starvation</strong>: il sistema continua a progredire (<code>F0</code> e <code>F2</code> mangiano), ma il solo <code>F1</code> attende indefinitamente.</p>
+</details>
+
+---
+
+### Sintesi
+
+*   **Deadlock:** Stallo permanente causato dalla presenza simultanea delle **4 condizioni di Coffman**.
+*   **Prevenzione:** Violare anche **una sola** condizione di Coffman elimina il Deadlock.
+*   **Cinque Filosofi:** Il protocollo ingenuo va in *Attesa Circolare*; le soluzioni classiche sono **Cameriere (`N − 1`)**, **Asimmetrica** e **Acquisizione Atomica**.
+*   **Anomalie a confronto:** *Deadlock* (tutti bloccati), *Starvation* (uno solo resta escluso mentre gli altri avanzano), *Livelock* (cambi di stato continui senza progresso).
+
+---
+
+### Glossario
+
+*   **Deadlock (Stallo):** Blocco irreversibile di un gruppo di processi in attesa reciproca di risorse.
+*   **Condizioni di Coffman:** Le quattro condizioni necessarie simultanee per il verificarsi di un Deadlock.
+*   **Possesso e Attesa (*Hold and Wait*):** Trattenere risorse già ottenute mentre si attende di acquisirne altre.
+*   **Attesa Circolare:** Anello chiuso di processi in cui ciascuno attende una risorsa posseduta dal successivo.
+*   **Starvation:** Attesa indefinita di un singolo processo mentre altri continuano a ottenere risorse.
+*   **Livelock:** Stato attivo ma improduttivo in cui i processi continuano a reagire l'uno all'altro senza avanzare.

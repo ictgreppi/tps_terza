@@ -1,95 +1,98 @@
 ---
-title: "3.3 Strutture di gestione: PCB, code e Context Switch"
-description: "Anatomia del Process Control Block (PCB), organizzazione delle code di schedulazione e meccanismo del Context Switch con il relativo overhead."
+title: "3.3 Stati di un processo e transizioni di stato"
+description: "Ciclo di vita di un processo, modello a 5 stati (New, Ready, Running, Waiting, Terminated), cause delle transizioni e stati di sospensione."
 ---
-import PcbEContextSwitch from '/src/components/diagrammi/PcbEContextSwitch.astro';
+import SimulatoreStatiProcesso from '/src/components/interattivi/SimulatoreStatiProcesso.astro';
 
 ### Introduzione
 
-Nella lezione precedente abbiamo osservato come un processo passi continuamente tra gli stati *Ready*, *Running* e *Waiting*. Sorge però una domanda cruciale per capire davvero come funziona un Sistema Operativo: se un processo viene interrotto bruscamente a metà di un calcolo, **dove ricorda il Sistema Operativo a quale istruzione era arrivato, quali valori c'erano nei registri della CPU, quanta RAM stava occupando e quali file aveva aperto?**
+Nelle prime due lezioni del modulo (`3.1`–`3.2`) abbiamo stabilito la distinzione essenziale tra un programma (entità statica salvata su disco) e un **processo** (entità dinamica in esecuzione nella RAM), e abbiamo visto come le **interruzioni** permettano alla CPU di reagire prontamente agli eventi hardware e software. Poiché un computer moderno esegue decine o centinaia di processi contemporaneamente condividendo spesso un numero limitato di core CPU, nessun processo rimane in esecuzione ininterrottamente dall'inizio alla fine: esso si ferma per leggere file, cede il turno ad altri processi allo scadere del tempo concesso e attende il completamento di operazioni esterne.
 
-Senza una memoria organizzata di tutte queste informazioni, sarebbe impossibile riprendere un processo esattamente dal punto in cui era stato sospeso. Per questo il Kernel mantiene una struttura dati dedicata per ogni singolo processo: il **PCB (Process Control Block)**, e collega i PCB tra loro mediante apposite **code di sistema**. In questa lezione analizzeremo l'anatomia del PCB, le code di schedulazione e il meccanismo — fondamentale ma costoso — del **Context Switch**.
+Per governare questa continua alternanza senza perdere mai il filo, il Sistema Operativo modella il ciclo di vita di ogni processo tramite un insieme finito di **stati** e precise regole di **transizione** dall'uno all'altro. In questa lezione analizzeremo il classico modello a 5 stati, le cause che innescano ogni passaggio e l'estensione con gli stati di sospensione su disco.
 
 ---
 
 ### Sviluppo dell'Argomento
 
-#### 1. Il Process Control Block (PCB): la "carta d'identità" del processo
-Ogni volta che nasce un processo, il Sistema Operativo alloca nella propria area protetta di RAM una struttura dati chiamata **PCB (*Process Control Block*)** o **Descrittore di Processo**. Possiamo immaginarlo come la cartella clinica di un paziente in ospedale: anche se il paziente esce dallo studio medico, la cartella conserva tutta la sua storia clinica in modo che alla visita successiva il dottore sappia esattamente da dove ripartire.
+#### 1. Che cos'è lo stato di un processo?
+Lo **stato** di un processo fotografa l'attività corrente del processo in un preciso istante di tempo. Pensiamo a un ambulatorio medico con un solo dottore (la CPU) e molti pazienti (i processi):
+*   Chi sta compilando la scheda all'accettazione non è ancora in sala d'attesa (**New**).
+*   Chi è seduto in sala d'attesa pronto a essere chiamato dal dottore aspetta il proprio turno (**Ready**).
+*   L'unico paziente seduto dentro lo studio del dottore è attualmente visitato (**Running**).
+*   Se il dottore gli prescrive un esame del sangue in un altro reparto, il paziente esce dallo studio e non può essere rivisitato finché non riceve il referto (**Waiting**).
+*   A visita conclusa e dimissione completata, il paziente esce dall'ambulatorio (**Terminated**).
 
-Un PCB contiene sei gruppi essenziali di informazioni:
-1.  **PID (*Process Identifier*):** Un numero intero univoco che identifica il processo all'interno del sistema (insieme al *PPID*, l'identificativo del processo padre che lo ha creato).
-2.  **Stato corrente del processo:** Indica se il processo è *New*, *Ready*, *Running*, *Waiting* o *Terminated*.
-3.  **Contesto hardware della CPU:** È il campo più critico per la ripresa dell'esecuzione. Conserva una copia del **Program Counter (PC)** (indirizzo della prossima istruzione da eseguire), del registro di stato (**PSW**) e di tutti i **registri generali** e lo **Stack Pointer**.
-4.  **Informazioni di scheduling:** La priorità assegnata al processo, il tempo di CPU già consumato e i puntatori per collegare il PCB all'interno delle code di attesa.
-5.  **Informazioni sulla gestione della memoria:** I valori dei registri *Base* e *Limite*, oppure il puntatore alla *Tabella delle Pagine (Page Table)* che descrive quali aree di RAM appartengono al processo.
-6.  **Informazioni di I/O e contabilità:** L'elenco dei file attualmente aperti dal processo, i dispositivi assegnati e i limiti di utilizzo delle risorse.
+#### 2. Il Modello a 5 Stati
+In quasi tutti i sistemi operativi moderni, la vita di un processo attraversa cinque stati fondamentali:
 
-#### 2. Le Code di Gestione dei Processi
-Il Sistema Operativo non sposta fisicamente in RAM i megabyte di codice e dati di un processo quando questo cambia stato: sarebbe lentissimo! Si limita invece a **spostare il puntatore al suo PCB** da una coda all'altra. Le code principali gestite dal Kernel sono:
-*   **Job Queue (Coda dei lavori):** Contiene tutti i processi presenti nel sistema.
-*   **Ready Queue (Coda dei pronti):** È una lista concatenata di tutti i PCB dei processi caricati in RAM che si trovano nello stato *Ready* e attendono la CPU.
-*   **Device Queues (Code dei dispositivi / Waiting Queues):** Esiste una coda dedicata per ciascun dispositivo di I/O (una per il disco, una per la stampante, una per la scheda di rete). Quando un processo richiede una lettura da disco, il suo PCB viene agganciato alla coda del disco finché il trasferimento non si conclude.
-
-#### 3. Il Cambio di Contesto (*Context Switch*)
-Quando il Sistema Operativo decide di togliere la CPU a un processo P<sub>0</sub> per assegnarla a un altro processo P<sub>1</sub>, esegue l'operazione di **Context Switch** (cambio di contesto). Il procedimento si svolge in due fasi simmetriche:
-1.  **Salvataggio del contesto uscente:** Il SO copia i valori attuali dei registri fisici della CPU (PC, PSW, registri generali, stato memoria) all'interno del `PCB₀` di P<sub>0</sub> e aggiorna lo stato di P<sub>0</sub> (da *Running* a *Ready* o *Waiting*).
-2.  **Ripristino del contesto entrante:** Il SO legge i valori salvati in precedenza dentro il `PCB₁` di P<sub>1</sub>, li ricarica nei registri fisici della CPU, cambia lo stato di P<sub>1</sub> in *Running* e riprende l'esecuzione esattamente dall'istruzione indicata dal Program Counter di P<sub>1</sub>.
-
-<PcbEContextSwitch />
-
-#### 4. Il costo nascosto: l'Overhead del Context Switch
-Il *Context Switch* è ciò che rende possibile il multitasking, ma ha un difetto inevitabile: **è puro overhead**. Durante i microsecondi in cui la CPU salva i registri in `PCB₀` e ricarica quelli di `PCB₁`, nessun programma utente sta avanzando.
-*   Se il Sistema Operativo effettua cambi di contesto troppo frequenti (ad esempio scegliendo un *time slice* eccessivamente piccolo), gran parte della potenza della CPU viene sprecata solo a salvare e ricaricare PCB.
-*   Inoltre, cambiare processo comporta spesso la perdita di efficacia della **memoria Cache** (i dati di P<sub>0</sub> presenti in cache non servono a P<sub>1</sub>), rallentando ulteriormente i primi istanti di esecuzione del nuovo processo.
-
-| Aspetto | Descrizione | Impatto sulle prestazioni |
+| Stato | Nome italiano | Significato operativo |
 | :--- | :--- | :--- |
-| **Salvataggio/Ripristino registri** | Copia da CPU a RAM (`PCB₀`) e da RAM (`PCB₁`) a CPU | Dipende dalla velocità della memoria e dal numero di registri |
-| **Cambio spazio di memoria** | Aggiornamento dei registri della MMU / Page Table | Invalida parte delle traduzioni veloci in cache (TLB) |
-| **Effetto sulla Cache** | I dati caldi di P<sub>0</sub> vengono sostituiti da quelli di P<sub>1</sub> | Calo temporaneo di velocità subito dopo lo switch |
+| **New** | Nuovo | Il processo è appena stato richiesto dall'utente o dal sistema; il SO sta creando le sue strutture (PCB) e verificando se c'è spazio in RAM. |
+| **Ready** | Pronto | Il processo risiede in RAM, possiede tutte le risorse necessarie ed è in attesa nella *Ready Queue* che lo scheduler gli assegni la CPU. |
+| **Running** | In esecuzione | Le istruzioni del processo sono fisicamente eseguite dalla CPU. Su un singolo core può esistere **al massimo un processo** in stato Running alla volta. |
+| **Waiting** | In attesa / Bloccato | Il processo non può avanzare sulla CPU perché sta attendendo un evento esterno (completamento di una lettura su disco, arrivo di un pacchetto di rete, pressione di un tasto). |
+| **Terminated** | Terminato | Il processo ha completato l'ultima istruzione (o è stato chiuso per un errore grave); il SO recupera la RAM e rilascia i file aperti. |
+
+<SimulatoreStatiProcesso />
+
+#### 3. Le Transizioni di Stato e le loro Cause
+Un processo non passa mai a caso da uno stato all'altro: ogni freccia del diagramma corrisponde a un evento ben preciso gestito dal Sistema Operativo:
+
+1.  **New → Ready (*Admission* / Ammissione):** Lo scheduler a lungo termine verifica che la RAM possa ospitare un nuovo processo senza sovraccaricare il sistema, carica il codice in memoria e inserisce il processo nella coda dei pronti.
+2.  **Ready → Running (*Dispatch*):** Lo scheduler a breve termine sceglie il prossimo processo dalla *Ready Queue* e il *dispatcher* gli assegna la CPU.
+3.  **Running → Ready (*Preemption* / Scadenza del Quantum):** Il processo sarebbe ancora capace di calcolare, ma viene interrotto forzatamente dal SO — ad esempio perché è scaduto il suo *time slice* (interrupt del timer) oppure perché è arrivato un processo con priorità più elevata.
+4.  **Running → Waiting (*I/O or Event Wait*):** Il processo esegue una *System Call* per leggere un file, attendere un input da tastiera o sincronizzarsi con un altro processo. Non potendo proseguire senza quel dato, cede volontariamente la CPU ed entra in stato di attesa.
+5.  **Waiting → Ready (*I/O or Event Completion*):** La periferica termina il lavoro e invia un **interrupt hardware** alla CPU. Il SO "risveglia" il processo spostandolo dalla coda di attesa alla coda dei pronti.
+6.  **Running → Terminated (*Exit* / Abort):** Il processo termina normalmente (istruzione di uscita) oppure provoca un'eccezione fatale (es. divisione per zero o violazione di memoria) e viene abbattuto dal SO.
+
+#### 4. Oltre i 5 Stati: gli Stati Sospesi (*Swapping*)
+Cosa succede se la memoria RAM è piena di processi tutti bloccati in stato *Waiting* (ad esempio in attesa di operazioni lente) e l'utente vuole aprire una nuova applicazione?
+I sistemi operativi introducono due stati aggiuntivi legati allo **swapping** (spostamento temporaneo su disco):
+*   **Blocked / Suspended (Bloccato e Sospeso):** Un processo in stato *Waiting* viene copiato temporaneamente dalla RAM su un'area dedicata del disco fisso (*area di swap*) per liberare spazio in memoria centrale.
+*   **Ready / Suspended (Pronto ma Sospeso):** L'evento di I/O che il processo attendeva si è finalmente concluso, ma il processo si trova ancora parcheggiato sul disco: per poter tornare in *Ready* (e poi in *Running*), il SO dovrà prima ricaricarlo in RAM (*swap-in*).
 
 :::tip[Idea chiave]
-Quando un processo cambia stato, il Sistema Operativo non sposta i suoi dati in memoria: sposta semplicemente il suo **PCB** da una coda all'altra. Il **Context Switch** salva i registri CPU nel vecchio PCB e li ricarica dal nuovo PCB.
+La distinzione fondamentale è tra **Ready** (al processo manca *solo* la CPU) e **Waiting** (il processo non potrebbe usare la CPU neppure se fosse libera, perché gli manca un dato o un evento esterno).
 :::
 
 :::caution[Errore tipico in verifica]
-Non confondere la gestione di un'interruzione semplice (dove la CPU esegue la ISR e torna allo **stesso** processo tramite `IRET`) con un **Context Switch** completo (dove il SO salva l'intero stato nel `PCB₀` e passa il controllo a un **processo diverso** `P₁`, operazione molto più costosa)!
+Nel diagramma a 5 stati **NON esiste mai una freccia diretta da `Waiting` a `Running`**! Quando un'operazione di I/O finisce, la CPU è probabilmente già occupata da un altro processo: il processo appena sbloccato deve quindi passare **sempre** per **`Ready`** e aspettare il proprio turno in coda!
 :::
 
 ### Mettiti alla prova (Domande Flash)
 
 <details>
-  <summary><strong>1. Domanda rapida:</strong> Quali informazioni essenziali della CPU devono essere obbligatoriamente salvate dentro il PCB durante un Context Switch?</summary>
-  <p>Il <strong>Program Counter (PC)</strong>, il registro di stato (<strong>PSW</strong>), lo Stack Pointer e tutti i <strong>registri generali</strong> di lavoro della CPU.</p>
+  <summary><strong>1. Domanda rapida:</strong> Su un processore con un solo core, quanti processi possono trovarsi contemporaneamente nello stato <code>Running</code> e quanti nello stato <code>Ready</code>?</summary>
+  <p>Al massimo <strong>uno</strong> nello stato <code>Running</code> (un solo processo usa il core in un dato istante), mentre nello stato <code>Ready</code> possono esserci contemporaneamente <strong>molti processi</strong> in attesa nella Ready Queue.</p>
 </details>
 
 <details>
-  <summary><strong>2. Vero o Falso:</strong> Quando un processo passa da <code>Ready</code> a <code>Waiting</code>, il Sistema Operativo sposta fisicamente tutto il codice del programma in un'altra zona della RAM.</summary>
-  <p><strong>Falso.</strong> Il codice rimane fermo dov'è: il Sistema Operativo si limita a sganciare il puntatore del suo <strong>PCB</strong> da una coda e ad agganciarlo alla coda del dispositivo di I/O.</p>
+  <summary><strong>2. Vero o Falso:</strong> La transizione <code>Running → Ready</code> avviene quando il processo chiede di leggere un file dal disco.</summary>
+  <p><strong>Falso.</strong> Una richiesta di lettura da disco blocca il processo portandolo in <code>Waiting</code> (<code>Running → Waiting</code>). La transizione <code>Running → Ready</code> avviene invece per scadenza del quanto di tempo o arrivo di un processo a priorità maggiore.</p>
 </details>
 
 <details>
-  <summary><strong>3. Applicazione:</strong> Perché un Sistema Operativo non imposta un <em>time slice</em> microscopico (es. 0,001 ms) per rendere il multitasking ancora più fluido?</summary>
-  <p>Perché il <strong>Context Switch è overhead puro</strong>: se i cambi di contesto fossero troppo frequenti, la CPU passerebbe quasi tutto il tempo a salvare e ricaricare PCB invece di eseguire i programmi degli utenti.</p>
+  <summary><strong>3. Applicazione:</strong> Un processo era in stato <code>Waiting</code> in attesa di un pacchetto di rete. La scheda di rete riceve il pacchetto e invia un interrupt: in quale stato si sposta immediatamente il processo?</summary>
+  <p>Si sposta nello stato <strong><code>Ready</code></strong> (mai direttamente in <code>Running</code>), dove attenderà che lo scheduler gli riassegni la CPU.</p>
 </details>
 
 ---
 
 ### Sintesi
 
-*   **PCB (Process Control Block):** È la struttura dati nel Kernel che descrive ogni processo (PID, stato, registri CPU, priorità, mappa memoria, file aperti).
-*   **Code di sistema:** Il SO organizza i PCB in *Ready Queue* (processi pronti per la CPU) e *Device Queues* (processi in attesa di uno specifico dispositivo I/O).
-*   **Context Switch:** Operazione con cui il SO salva lo stato hardware della CPU nel PCB del processo uscente e ricarica quello del processo entrante.
-*   **Overhead:** Il tempo impiegato nel cambio di contesto non produce lavoro utile per l'utente e va bilanciato con cura rispetto alla reattività del sistema.
+*   **Ciclo di vita a 5 stati:** Ogni processo evolve tra gli stati **New**, **Ready**, **Running**, **Waiting** e **Terminated**.
+*   **Unicità dell'esecuzione:** Su una CPU single-core esiste al massimo un processo *Running* per volta, mentre decine di processi possono essere contemporaneamente *Ready* o *Waiting*.
+*   **Transizioni controllate:** La transizione *Running → Ready* è dovuta a interruzione forzata (timer/priorità), mentre *Running → Waiting* nasce dall'attesa di un evento o di un'operazione di I/O.
+*   **Nessun salto diretto:** Al termine dell'I/O un processo passa sempre da *Waiting* a *Ready*, mai direttamente a *Running*.
+*   **Sospensione (Swapping):** Quando la RAM scarseggia, i processi bloccati possono essere parcheggiati temporaneamente su disco (*Suspended*) per liberare memoria centrale.
 
 ---
 
 ### Glossario
 
-*   **PCB (Process Control Block):** Struttura dati gestita dal Kernel che racchiude tutte le informazioni di stato, memoria, scheduling e contesto hardware di un singolo processo.
-*   **PID (Process Identifier):** Numero intero univoco assegnato dal Sistema Operativo per identificare ogni processo attivo.
-*   **Ready Queue:** Coda dei PCB di tutti i processi caricati in memoria centrale pronti a ricevere la CPU.
-*   **Device Queue (Waiting Queue):** Coda dei PCB dei processi temporaneamente bloccati in attesa di un determinato dispositivo di Input/Output.
-*   **Context Switch (Cambio di contesto):** Procedura del Sistema Operativo che salva il contesto hardware del processo in esecuzione nel suo PCB e carica il contesto di un altro processo.
-*   **Overhead:** Tempo e risorse di calcolo consumati dal Sistema Operativo per compiti gestionali (come il Context Switch) anziché per l'esecuzione diretta dei programmi applicativi.
+*   **Stato del processo:** Condizione operativa corrente di un processo in un determinato istante del suo ciclo di vita.
+*   **Ready (Pronto):** Stato di un processo caricato in RAM e idoneo all'esecuzione, in attesa che gli venga assegnata la CPU.
+*   **Running (In esecuzione):** Stato del processo le cui istruzioni sono attualmente elaborate dalla CPU.
+*   **Waiting / Blocked (In attesa):** Stato di un processo momentaneamente impossibilitato a proseguire finché non si verifica un evento esterno (es. completamento I/O).
+*   **Dispatch:** Operazione con cui il Sistema Operativo assegna la CPU a un processo selezionato dalla coda dei pronti (transizione *Ready → Running*).
+*   **Swapping:** Tecnica con cui il SO trasferisce temporaneamente un processo dalla RAM al disco (*swap-out*) e viceversa (*swap-in*) per gestire la scarsità di memoria centrale.
