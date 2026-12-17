@@ -1,0 +1,28 @@
+[
+  {
+    "date": "2026-12-17",
+    "version": "2.2",
+    "changes": [
+      "Riorganizzate le esercitazioni guidate su carta in 5 sottomoduli dedicati (uno dentro ciascun modulo del corso) con soluzioni passo-passo.",
+      "Suddivise in lezioni da 1 ora le unità del Modulo 3 su Processi, Interruzioni (3.1–3.2), Semafori e Cinque Filosofi (3.8–3.9), con Ripasso Generale esteso a 32 domande.",
+      "Aggiunti gli svolgimenti in colonna per moltiplicazione e divisione binaria (1.5) e migliorata l'impaginazione a tutta larghezza delle tabelle."
+    ]
+  },
+  {
+    "date": "2026-12-13",
+    "version": "2.1",
+    "changes": [
+      "Nuova veste grafica Matrix (tema scuro e tema chiaro Salva-LIM), font ad alta leggibilità Atkinson Hyperlegible e nuova Home Page con le card dei 5 moduli.",
+      "Aggiunti i contenuti su Concorrenza, Mutua Esclusione, Semafori di Dijkstra, Deadlock (Coffman) e la lavagna interattiva sui Cinque Filosofi a Cena.",
+      "Ottimizzata la lettura a tutta larghezza con indice analitico a scomparsa (📑 Indice) e memoria automatica di Zoom e Schermo Intero alla LIM."
+    ]
+  },
+  {
+    "date": "2026-11-29",
+    "version": "2.0",
+    "changes": [
+      "Completati i Moduli 3 (Processi), 4 (Memoria) e 5 (Input/Output) con schede di Ripasso Generale, 25 schemi SVG e 15 lavagne interattive per la LIM.",
+      "Aggiornati i Moduli 1 e 2 con box Idea chiave, Errori tipici in verifica, Domande Flash e Glossario in ogni lezione."
+    ]
+  }
+]

@@ -34,6 +34,7 @@ Questo repository ospita la dispensa didattica ufficiale di **TPSIT — Classe T
   5. `### Sintesi`
   6. `### Glossario`
 * **Ripassi Generali:** 25–35 domande aperte con risposte a scomparsa `<details>`.
+* **Badge di revisione e Changelog (`src/data/changelog.json`):** a ogni modifica significativa ai contenuti didattici (nuove lezioni, esercitazioni, simulatori o correzioni rilevanti), aggiungere una nuova voce **in cima** a `src/data/changelog.json` (`date` in formato `YYYY-MM-DD`, `version`, `changes` in italiano chiaro per gli studenti); il componente `src/components/RevisionBadge.astro` nella Home Page si aggiorna automaticamente dalla prima voce.
 
 ---
 
